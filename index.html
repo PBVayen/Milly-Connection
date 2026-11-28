@@ -79,6 +79,7 @@ section:nth-of-type(2) { animation-delay: .06s; } section:nth-of-type(3) { anima
 .charthead b { font: 600 15px var(--mono); }
 .chart { height: clamp(440px, 64vh, 720px); width: 100%; }
 .chart.sm { height: clamp(380px, 52vh, 560px); }
+.dmgrid { display: grid; gap: 6px; font-size: 13px; line-height: 1.5; }
 .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); padding: 8px 4px 0; }
 
 /* alerts table */
@@ -243,6 +244,16 @@ footer { margin-top: 40px; color: var(--dim); font-size: 12px; text-align: cente
   <section id="strategies">
     <h2>Strategies</h2>
     <div class="cards" id="cards"></div>
+  </section>
+
+  <section id="daymap">
+    <h2>SPX day map</h2>
+    <div class="panel chartbox">
+      <div class="charthead" id="dhead"></div>
+      <div class="chartwrap"><div class="chart" id="dchart"></div><canvas class="gexc" id="dband"></canvas></div>
+      <div class="legend" id="dlegend"></div>
+    </div>
+    <div class="panel" style="margin-top:12px;padding:14px 16px" id="dinfo"></div>
   </section>
 
   <section id="markets">
@@ -926,9 +937,125 @@ footer { margin-top: 40px; color: var(--dim); font-size: 12px; text-align: cente
     $("days").querySelectorAll("tbody tr").forEach(tr => tr.style.cursor = "default");
   }
 
+  // ---------- SPX day map (08:00 estimated price action; milly/forecast/daymap.py) ----------
+  const DMDRAW = {};
+  function renderDaymap(d) {
+    const dm = d.daymap, ch = chart("dchart");
+    clear(ch);
+    if (!dm) {
+      $("dhead").innerHTML = `<span><b>SPX day map</b></span><span class="muted">Drawn at 08:21 ET on trading days</span>`;
+      $("dinfo").innerHTML = `<div class="muted">No day map for ${esc(d.day)} yet. It appears here at 08:21 ET with the estimated path, the expected range and the dealer gamma levels.</div>`;
+      $("dlegend").innerHTML = ""; DMDRAW.f = null;
+      const cv = $("dband"); cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
+      return;
+    }
+    const fmt = v => Math.round(v).toLocaleString("en-US");
+    const hm = t => { const z = new Date(t * 1000); return String(z.getUTCHours()).padStart(2, "0") + ":" + String(z.getUTCMinutes()).padStart(2, "0"); };
+    const t0 = dm.path[0][0], t1 = dm.path[dm.path.length - 1][0];
+    const own = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
+    const hi = ch.c.addLineSeries({ color: "rgba(140,150,255,.35)", lineWidth: 1, lineStyle: 2, ...own });
+    const lo = ch.c.addLineSeries({ color: "rgba(140,150,255,.35)", lineWidth: 1, lineStyle: 2, ...own });
+    hi.setData(dm.band.map(b => ({ time: b[0], value: b[2] })));
+    lo.setData(dm.band.map(b => ({ time: b[0], value: b[1] })));
+    const est = ch.c.addLineSeries({ color: "#ff4d5e", lineWidth: 3, ...own, crosshairMarkerVisible: true, title: "estimate" });
+    const pts = dm.points.filter((p, i, a) => i === 0 || p[0] > a[i - 1][0]);
+    est.setData(pts.map(p => ({ time: p[0], value: p[1] })));
+    est.setMarkers(pts.filter(p => p[2] !== "O").map(p => {
+      const up = p[2] === "H" || p[2] === "h", big = p[2] === "H" || p[2] === "L";
+      return { time: p[0], position: p[2] === "C" ? "inBar" : up ? "aboveBar" : "belowBar", shape: "circle", size: big ? 1.2 : 0.6,
+               color: big ? "#ff4d5e" : "#e8e8f0", text: `${p[3]} ~${fmt(p[1])} ${hm(p[0])}` };
+    }));
+    ch.series.push(hi, lo, est);
+    const alt = (dm.alt_points || []).filter((p, i, a) => i === 0 || p[0] > a[i - 1][0]);
+    if (alt.length) {
+      const al = ch.c.addLineSeries({ color: "rgba(255,77,94,.28)", lineWidth: 2, lineStyle: 1, ...own });
+      al.setData(alt.map(p => ({ time: p[0], value: p[1] })));
+      ch.series.push(al);
+    }
+    const rd = dm.redraw;
+    let rds = null;
+    if (rd) {
+      const rp = rd.points.filter((p, i, a) => i === 0 || p[0] > a[i - 1][0]);
+      rds = ch.c.addLineSeries({ color: "#ffa94d", lineWidth: 3, ...own, title: `${rd.made} redraw` });
+      rds.setData(rp.map(p => ({ time: p[0], value: p[1] })));
+      rds.setMarkers(rp.filter(p => p[2] !== "N").map(p => ({ time: p[0], position: p[2] === "C" ? "inBar" : (p[2] === "H" || p[2] === "h") ? "aboveBar" : "belowBar",
+        shape: "circle", size: (p[2] === "H" || p[2] === "L") ? 1 : 0.5, color: "#ffa94d", text: `${p[3]} ~${fmt(p[1])} ${hm(p[0])}` })));
+      ch.series.push(rds);
+    }
+    const spx = ((d.markets || {}).SPX || {}).bars || [];
+    const today = spx.filter(b => b[0] >= t0 && b[0] <= t1 + 60);
+    if (today.length) {
+      const act = ch.c.addLineSeries({ color: "#f3f9fd", lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "SPX" });
+      act.setData(today.map(b => ({ time: b[0], value: b[4] })));
+      ch.series.push(act);
+    }
+    ch.lines = [];
+    const pl = (price, title, color, style) => price != null && ch.lines.push({ s: est, l: est.createPriceLine({ price, title, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true }) });
+    pl(dm.gap_fill, `gap fill ${dm.gap_fill_rate}%`, "#f5c451", 2);
+    (dm.levels || []).forEach(([price, name, rate]) => pl(price, `${({"overnight high": "ON high", "overnight low": "ON low", "prior-day high": "PDH", "prior-day low": "PDL"})[name] || name} ${rate}%`, "rgba(191,231,248,.55)", 1));
+    const g = dm.gamma;
+    if (g) pl(g.flip, "gamma flip", "#9b6dff", 3);
+    ch.c.timeScale().fitContent();
+    // band fill and gamma orbs, on a canvas over the chart
+    const cv = $("dband"), el = $("dchart");
+    const draw = () => {
+      const dpr = window.devicePixelRatio || 1, W = el.clientWidth, H = el.clientHeight;
+      if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + "px"; cv.style.height = H + "px"; }
+      const x = cv.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+      const ts = ch.c.timeScale(), pw = ts.width(), ph = H - 28;
+      x.save(); x.beginPath(); x.rect(0, 0, pw, ph); x.clip();
+      const up = [], dn = [];
+      dm.band.forEach(b => { const X = ts.timeToCoordinate(b[0]), y1 = est.priceToCoordinate(b[2]), y0 = est.priceToCoordinate(b[1]); if (X != null && y1 != null && y0 != null) { up.push([X, y1]); dn.push([X, y0]); } });
+      if (up.length > 1) {
+        x.beginPath(); up.forEach(([X, Y], i) => i ? x.lineTo(X, Y) : x.moveTo(X, Y)); dn.reverse().forEach(([X, Y]) => x.lineTo(X, Y)); x.closePath();
+        x.fillStyle = "rgba(110,120,230,.16)"; x.fill();
+      }
+      if (rd && rds) {
+        const u = [], w = [];
+        rd.band.forEach(b => { const X = ts.timeToCoordinate(b[0]), y1 = rds.priceToCoordinate(b[2]), y0 = rds.priceToCoordinate(b[1]); if (X != null && y1 != null && y0 != null) { u.push([X, y1]); w.push([X, y0]); } });
+        if (u.length > 1) {
+          x.beginPath(); u.forEach(([X, Y], i) => i ? x.lineTo(X, Y) : x.moveTo(X, Y)); w.reverse().forEach(([X, Y]) => x.lineTo(X, Y)); x.closePath();
+          x.fillStyle = "rgba(255,169,77,.10)"; x.fill();
+        }
+      }
+      if (g && g.orbs && g.orbs.length) {
+        const mx = Math.max(...g.orbs.map(o => Math.abs(o[1]))) || 1;
+        g.orbs.forEach(([k, v]) => {
+          const Y = est.priceToCoordinate(k); if (Y == null) return;
+          const r = 5 + 16 * Math.sqrt(Math.abs(v) / mx);
+          x.beginPath(); x.arc(pw - 26, Y, r, 0, 2 * Math.PI); x.fillStyle = v >= 0 ? "rgba(46,204,143,.5)" : "rgba(155,109,255,.55)"; x.fill();
+          x.fillStyle = "#7f9cb0"; x.font = "10px JetBrains Mono, monospace"; x.textAlign = "right"; x.fillText(fmt(k), pw - 26 - r - 4, Y + 3);
+        });
+      }
+      x.restore();
+    };
+    DMDRAW.f = draw;
+    if (!ch.dmHooked) {
+      ch.dmHooked = true;
+      let raf = 0; const kick = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => DMDRAW.f && DMDRAW.f()); };
+      ch.c.timeScale().subscribeVisibleLogicalRangeChange(kick); ch.c.subscribeCrosshairMove(kick);
+      try { new ResizeObserver(kick).observe(el); } catch (e) { }
+      setInterval(kick, 1500);
+    }
+    requestAnimationFrame(draw);
+    const extremes = dm.points.filter(p => p[2] === "H" || p[2] === "L").map(p => `<b>${p[3]}</b> ~${fmt(p[1])} around ${hm(p[0])}`).join(" → ");
+    $("dhead").innerHTML = `<span><b>SPX day map</b> · ${esc(dm.day)} · drawn ${esc(dm.made)} ET</span><span class="muted">8:00 ~${fmt(dm.p800)} · gap ${dm.gap_pct > 0 ? "+" : ""}${dm.gap_pct.toFixed(2)}% · VIX ${dm.vix.toFixed(1)}</span>`;
+    const gl = g ? `<div>Dealer gamma <b>${esc(g.regime || "")}</b>${g.total_text ? ` (${esc(g.total_text)})` : ""}: ${g.regime === "negative" ? "trend day, moves can extend" : g.regime === "positive" ? "range day, expect pinning" : "on the flip, could go either way"}${g.flip ? ` · flip ${fmt(g.flip)}` : ""}${g.call_wall ? ` · call wall ${fmt(g.call_wall)}` : ""}${g.put_wall ? ` · put wall ${fmt(g.put_wall)}` : ""}</div>` : "";
+    $("dinfo").innerHTML = `<div class="dmgrid">
+      <div>Path: ${extremes} · close ~${fmt(dm.close)}</div>
+      ${dm.timing ? `<div>Typical timing: <b>low ~${esc(dm.timing.low)}, high ~${esc(dm.timing.high)}</b>. Low-first happens on ${dm.timing.low_first_pct}% of days, a coin flip, so the faint line is the mirror day (high first).</div>` : `<div>Similar mornings put the <b>${dm.low_first ? "low first, then the high" : "high first, then the low"}</b> (${dm.order_pct}% of ${dm.analogs})</div>`}
+      ${rd ? `<div style="color:#ffa94d">${esc(rd.made)} redraw from the live price: ${rd.points.filter(p => p[2] === "H" || p[2] === "L").map(p => `${p[3]} ~${fmt(p[1])} around ${hm(p[0])}`).join(" → ")}</div>` : ""}
+      <div>Typical range today ~${fmt(dm.range_pts)} pts · next hour ±${dm.hour_pts.join(" / ")} pts (1h / 2h / 3h)</div>
+      <div>Gap fill ${fmt(dm.gap_fill)}: ${dm.gap_fill_rate}% of similar days filled it</div>
+      ${gl}
+      <div class="muted">${esc(dm.note)}</div></div>`;
+    $("dlegend").innerHTML = `<span style="color:#ff4d5e">━ estimated path</span><span style="color:#f3f9fd">━ SPX live</span><span style="color:#8c96ff">▒ expected range (80%)</span><span style="color:#f5c451">┄ gap fill</span><span style="color:rgba(255,77,94,.6)">┈ mirror day</span>` + (rd ? `<span style="color:#ffa94d">━ ${esc(rd.made)} redraw</span>` : "") + ((dm.levels || []).length ? `<span style="color:#bfe7f8">━ levels (% of days revisited)</span>` : "") +
+      (g ? `<span style="color:#9b6dff">┄ gamma flip</span><span style="color:#2ecc8f">● call gamma</span><span style="color:#9b6dff">● put gamma</span>` : "");
+  }
+
   function renderAll(fresh) {
     const d = state.data;
-    renderStatus(d); renderCards(d); renderMarkets(d); renderAlerts(d); renderResults(d);
+    renderStatus(d); renderCards(d); try { renderDaymap(d); } catch (e) { console.error(e); } renderMarkets(d); renderAlerts(d); renderResults(d);
   }
 
   async function tick() {
