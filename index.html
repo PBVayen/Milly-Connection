@@ -1038,31 +1038,53 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     const lo = ch.c.addLineSeries({ color: "rgba(140,150,255,.35)", lineWidth: 1, lineStyle: 2, ...own });
     hi.setData(dm.band.map(b => ({ time: b[0], value: b[2] })));
     lo.setData(dm.band.map(b => ({ time: b[0], value: b[1] })));
-    const est = ch.c.addLineSeries({ color: "#ff4d5e", lineWidth: 3, ...own, crosshairMarkerVisible: true, title: "estimate" });
+    // Main line: the 10:00 redraw (hybrid) once it exists, else a 09:35 redraw promoted on a big pre-open move, else the
+    // 08:00 map. From the main redraw's time on, the 08:00 line fades.
+    const r10 = dm.redraw, r935 = dm.redraw935;
+    const mainRd = r10 && r10.main ? r10 : (r935 && r935.main ? r935 : null);
+    const tm = mainRd ? mainRd.points[0][0] : null;
     const pts = dm.points.filter((p, i, a) => i === 0 || p[0] > a[i - 1][0]);
-    est.setData(pts.map(p => ({ time: p[0], value: p[1] })));
-    est.setMarkers(pts.filter(p => p[2] !== "O").map(p => {
+    const at = t => { for (let i = 1; i < pts.length; i++) if (pts[i][0] >= t) { const [a, b] = [pts[i - 1], pts[i]]; return a[1] + (b[1] - a[1]) * (t - a[0]) / ((b[0] - a[0]) || 1); } return pts[pts.length - 1][1]; };
+    const head = tm == null ? pts : pts.filter(p => p[0] < tm).concat([[tm, at(tm), "x", ""]]);
+    const tail = tm == null ? [] : [[tm, at(tm), "x", ""]].concat(pts.filter(p => p[0] > tm));
+    const est = ch.c.addLineSeries({ color: "#ff4d5e", lineWidth: 3, ...own, crosshairMarkerVisible: true, title: tm == null ? "estimate" : "08:00 map" });
+    est.setData(head.map(p => ({ time: p[0], value: p[1] })));
+    const mk = (p, faded) => {
       const up = p[2] === "H" || p[2] === "h", big = p[2] === "H" || p[2] === "L";
-      return { time: p[0], position: p[2] === "C" ? "inBar" : up ? "aboveBar" : "belowBar", shape: "circle", size: big ? 1.2 : 0.6,
-               color: big ? "#ff4d5e" : "#e8e8f0", text: `${p[3]} ~${fmt(p[1])} ${hm(p[0])}` };
-    }));
+      return { time: p[0], position: p[2] === "C" ? "inBar" : up ? "aboveBar" : "belowBar", shape: "circle", size: big ? (faded ? 0.8 : 1.2) : 0.5,
+               color: faded ? "rgba(255,77,94,.45)" : big ? "#ff4d5e" : "#e8e8f0", text: faded && !big ? "" : `${p[3]} ~${fmt(p[1])} ${hm(p[0])}` };
+    };
+    est.setMarkers(head.filter(p => p[2] !== "O" && p[2] !== "x").map(p => mk(p, false)));
     ch.series.push(hi, lo, est);
+    if (tail.length > 1) {
+      const fade = ch.c.addLineSeries({ color: "rgba(255,77,94,.35)", lineWidth: 2, ...own });
+      fade.setData(tail.map(p => ({ time: p[0], value: p[1] })));
+      fade.setMarkers(tail.filter(p => p[2] !== "x").map(p => mk(p, true)));
+      ch.series.push(fade);
+    }
     const alt = (dm.alt_points || []).filter((p, i, a) => i === 0 || p[0] > a[i - 1][0]);
     if (alt.length) {
       const al = ch.c.addLineSeries({ color: "rgba(255,77,94,.28)", lineWidth: 2, lineStyle: 1, ...own });
       al.setData(alt.map(p => ({ time: p[0], value: p[1] })));
       ch.series.push(al);
     }
-    const rd = dm.redraw;
-    let rds = null;
-    if (rd) {
-      const rp = rd.points.filter((p, i, a) => i === 0 || p[0] > a[i - 1][0]);
-      rds = ch.c.addLineSeries({ color: "#ffa94d", lineWidth: 3, ...own, title: `${rd.made} redraw` });
-      rds.setData(rp.map(p => ({ time: p[0], value: p[1] })));
-      rds.setMarkers(rp.filter(p => p[2] !== "N").map(p => ({ time: p[0], position: p[2] === "C" ? "inBar" : (p[2] === "H" || p[2] === "h") ? "aboveBar" : "belowBar",
+    // Redraw lines: the main one solid (with its band), a 09:35 redraw that is not (or no longer) main as a thin dashed reference.
+    const rdLabel = r => r.label || `${r.made} redraw`;
+    const drawRd = (r, isMain) => {
+      const rp = r.points.filter((p, i, a) => i === 0 || p[0] > a[i - 1][0]);
+      const s = ch.c.addLineSeries(isMain ? { color: "#ffa94d", lineWidth: 3, ...own, title: rdLabel(r) }
+                                          : { color: "rgba(255,169,77,.55)", lineWidth: 1, lineStyle: 2, ...own, title: `${r.made} ref` });
+      s.setData(rp.map(p => ({ time: p[0], value: p[1] })));
+      if (isMain) s.setMarkers(rp.filter(p => p[2] !== "N").map(p => ({ time: p[0], position: p[2] === "C" ? "inBar" : (p[2] === "H" || p[2] === "h") ? "aboveBar" : "belowBar",
         shape: "circle", size: (p[2] === "H" || p[2] === "L") ? 1 : 0.5, color: "#ffa94d", text: `${p[3]} ~${fmt(p[1])} ${hm(p[0])}` })));
-      ch.series.push(rds);
-    }
+      ch.series.push(s);
+      return s;
+    };
+    // an old-format 10:00 redraw (no "main" flag) still draws solid, as before
+    const rd = mainRd || (r10 && !("main" in r10) ? r10 : null);
+    const rds = rd ? drawRd(rd, true) : null;
+    if (r935 && r935 !== rd) drawRd(r935, false);
+    if (r10 && r10 !== rd) drawRd(r10, false);
     const spx = ((d.markets || {}).SPX || {}).bars || [];
     const today = spx.filter(b => b[0] >= t0 && b[0] <= t1 + 60);
     if (today.length) {
@@ -1120,17 +1142,21 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     }
     requestAnimationFrame(draw);
     const extremes = dm.points.filter(p => p[2] === "H" || p[2] === "L").map(p => `<b>${p[3]}</b> ~${fmt(p[1])} around ${hm(p[0])}`).join(" → ");
-    $("dhead").innerHTML = `<span><b>SPX day map</b> · ${esc(dm.day)} · drawn ${esc(dm.made)} ET</span><span class="muted">8:00 ~${fmt(dm.p800)} · gap ${dm.gap_pct > 0 ? "+" : ""}${dm.gap_pct.toFixed(2)}% · VIX ${dm.vix.toFixed(1)}</span>`;
+    $("dhead").innerHTML = `<span><b>SPX day map</b> · ${esc(dm.day)} · drawn ${esc(dm.made)} ET</span><span class="muted">8:00 ~${fmt(dm.p800)} · gap ${dm.gap_pct > 0 ? "+" : ""}${dm.gap_pct.toFixed(2)}% · VIX ${dm.vix.toFixed(1)}${rd && rd.main ? ` · main line: ${esc(rdLabel(rd).replace(" (main)", ""))}` : ""}</span>`;
     const gl = g ? `<div>Dealer gamma <b>${esc(g.regime || "")}</b>${g.total_text ? ` (${esc(g.total_text)})` : ""}: ${g.regime === "negative" ? "trend day, moves can extend" : g.regime === "positive" ? "range day, expect pinning" : "on the flip, could go either way"}${g.flip ? ` · flip ${fmt(g.flip)}` : ""}${g.call_wall ? ` · call wall ${fmt(g.call_wall)}` : ""}${g.put_wall ? ` · put wall ${fmt(g.put_wall)}` : ""}</div>` : "";
     $("dinfo").innerHTML = `<div class="dmgrid">
       <div>Path: ${extremes} · close ~${fmt(dm.close)}</div>
       ${dm.timing ? `<div>Typical timing: <b>low ~${esc(dm.timing.low)}, high ~${esc(dm.timing.high)}</b>. Low-first happens on ${dm.timing.low_first_pct}% of days, a coin flip, so the faint line is the mirror day (high first).</div>` : `<div>Similar mornings put the <b>${dm.low_first ? "low first, then the high" : "high first, then the low"}</b> (${dm.order_pct}% of ${dm.analogs})</div>`}
-      ${rd ? `<div style="color:#ffa94d">${esc(rd.made)} redraw from the live price: ${rd.points.filter(p => p[2] === "H" || p[2] === "L").map(p => `${p[3]} ~${fmt(p[1])} around ${hm(p[0])}`).join(" → ")}</div>` : ""}
-      <div>Typical range today ~${fmt(dm.range_pts)} pts · next hour ±${dm.hour_pts.join(" / ")} pts (1h / 2h / 3h)</div>
+      ${rd ? `<div style="color:#ffa94d"><b>${esc(rdLabel(rd))}</b> from the live price: ${rd.points.filter(p => p[2] === "H" || p[2] === "L").map(p => `${p[3]} ~${fmt(p[1])} around ${hm(p[0])}`).join(" → ")}${rd.main ? `. From ${hm(tm)} this is the main estimate and the 08:00 line fades.` : ""}</div>` : ""}
+      ${r10 && r10.main ? `<div>The 10:00 redraw keeps the 08:00 map's low / high times and re-sizes the rest of the day from the 10:00 price (tested 2021-26: rest-of-day high about a fifth closer and low about a third closer than the 08:00 line).</div>` : ""}
+      ${r935 ? `<div${r935.main && rd === r935 ? ` style="color:#ffa94d"` : ` class="muted"`}>09:35: SPX was ${r935.dev_sig != null ? `${Math.abs(r935.dev_sig).toFixed(2)} sigma` : "near"} from the 08:00 line. ${r935.main ? (rd === r935 ? "Over 0.5 sigma (a big pre-open move, about 1 day in 20), so the 09:35 redraw is the main estimate until 10:00." : "It was the main line until the 10:00 redraw took over; now the dashed reference.") : "Under 0.5 sigma, so the 09:35 redraw is only the dashed reference and the 08:00 line stays main."}</div>` : ""}
+      <div>Typical range today ~${fmt(dm.range_pts)} pts${dm.range_model ? ` (range model from the last 5 days' ranges, overnight range, gap and VIX; similar mornings alone said ~${fmt(dm.range_model.range_pts_v2)})` : ""} · next hour ±${dm.hour_pts.join(" / ")} pts (1h / 2h / 3h)</div>
+      <div><b>What this map is:</b> levels, range and timing: where the day's high and low zones are likely to sit, how wide the day should be, and roughly when. <b>It is not a direction call.</b> Nothing known at 08:00 or 10:00 beat "always up" (~53%) on which way SPX closes in out-of-sample tests, so read the line for where and when, not for which way.</div>
       <div>Gap fill ${fmt(dm.gap_fill)}: ${dm.gap_fill_rate}% of similar days filled it</div>
       ${gl}
-      <div class="muted">${esc(dm.note)}</div></div>`;
-    $("dlegend").innerHTML = `<span style="color:#ff4d5e">━ estimated path</span><span style="color:#f3f9fd">━ SPX live</span><span style="color:#8c96ff">▒ expected range (80%)</span><span style="color:#f5c451">┄ gap fill</span><span style="color:rgba(255,77,94,.6)">┈ mirror day</span>` + (rd ? `<span style="color:#ffa94d">━ ${esc(rd.made)} redraw</span>` : "") + ((dm.levels || []).length ? `<span style="color:#bfe7f8">━ levels (% of days revisited)</span>` : "") +
+      ${dm.note && !/direction call/.test(dm.note) ? `<div class="muted">${esc(dm.note)}</div>` : ""}</div>`;
+    const refs = [r935, r10].filter(r => r && r !== rd);
+    $("dlegend").innerHTML = `<span style="color:#ff4d5e">━ ${tm == null ? "estimated path" : `08:00 map (faded after ${hm(tm)})`}</span><span style="color:#f3f9fd">━ SPX live</span><span style="color:#8c96ff">▒ expected range (80%)</span><span style="color:#f5c451">┄ gap fill</span><span style="color:rgba(255,77,94,.6)">┈ mirror day</span>` + (rd ? `<span style="color:#ffa94d">━ ${esc(rdLabel(rd))}</span>` : "") + refs.map(r => `<span style="color:rgba(255,169,77,.75)">┄ ${esc(r.made)} redraw (reference)</span>`).join("") + ((dm.levels || []).length ? `<span style="color:#bfe7f8">━ levels (% of days revisited)</span>` : "") +
       (g ? `<span style="color:#9b6dff">┄ gamma flip</span><span style="color:#2ecc8f">● call gamma</span><span style="color:#9b6dff">● put gamma</span>` : "");
   }
 
