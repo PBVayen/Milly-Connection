@@ -127,6 +127,21 @@ td.num, th.num { text-align: right; font-family: var(--mono); }
 .st { font-size: 11px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line2); }
 .st.goal { color: var(--up); border-color: rgba(52,211,153,.4); } .st.stop { color: var(--down); border-color: rgba(251,113,133,.4); } .st.open { color: var(--text); } .st.close { color: var(--muted); }
 .empty { padding: 26px; text-align: center; color: var(--muted); }
+/* MOC: Cupinator's SPX MOC flow (WATCHING -> FIRE / MISS) */
+.mochead { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: baseline; padding: 14px 16px; }
+.mochead b { font-family: var(--disp); font-size: 15px; }
+.mocgrid { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 12px; }
+@media (min-width: 980px) { .mocgrid { grid-template-columns: 1fr 1fr; } }
+.mocgrid .panel { min-width: 0; }
+.mocside { padding: 10px 14px 0; font: 600 12px var(--sans); letter-spacing: .08em; text-transform: uppercase; }
+.mocside.call { color: var(--up); } .mocside.put { color: var(--down); }
+.st.watching { color: #7cc4e6; border-color: rgba(124,196,230,.4); }
+.st.ready { color: var(--warn); border-color: rgba(251,191,36,.45); }
+.st.fire { color: #fff; background: rgba(251,113,133,.16); border-color: rgba(251,146,60,.6); }
+.st.miss { color: var(--muted); }
+.box { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line2); vertical-align: -2px; margin-right: 3px; }
+.box.on { background: var(--up); border-color: var(--up); box-shadow: 0 0 8px rgba(52,211,153,.45); }
+.boxkey { font-size: 12px; color: var(--muted); } .boxkey .box { margin-left: 8px; }
 .grid2 { display: grid; grid-template-columns: 1fr; gap: 12px; }
 
 /* background: slow aurora (soft gradients, transform-only), a dot grid, a drifting price line. Paused when hidden. */
@@ -281,7 +296,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
   <div class="hin">
     <a class="brand" href="#top" data-page="desk"><div class="mark">M</div><h1 class="sheen">Milly Connection</h1><span>0DTE desk</span></a>
     <nav class="secnav" id="secnav">
-      <a href="#daymap" data-sec>Day map<kbd>1</kbd></a><a href="#markets" data-sec>Markets<kbd>2</kbd></a><a href="#strategies" data-sec>Strategies<kbd>3</kbd></a><a href="#alerts" data-sec>Alerts<kbd>4</kbd></a><a href="#results" data-sec>Results<kbd>5</kbd></a><a href="#web" data-page="web" class="cup">Confluence web</a>
+      <a href="#daymap" data-sec>Day map<kbd>1</kbd></a><a href="#markets" data-sec>Markets<kbd>2</kbd></a><a href="#strategies" data-sec>Strategies<kbd>3</kbd></a><a href="#alerts" data-sec>Alerts<kbd>4</kbd></a><a href="#moc" data-sec>MOC<kbd>5</kbd></a><a href="#results" data-sec>Results<kbd>6</kbd></a><a href="#web" data-page="web" class="cup">Confluence web</a>
     </nav>
     <div class="status"><span class="status" id="status"></span><button class="lock" id="lock" title="Forget the passphrase on this device">Lock</button></div>
   </div>
@@ -337,6 +352,16 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     </div>
   </section>
 
+  <section id="moc">
+    <h2>MOC</h2>
+    <div class="panel mochead" id="mochead"></div>
+    <div class="mocgrid">
+      <div class="panel"><div class="mocside call">Calls</div><div class="tablewrap" id="moccalls"></div></div>
+      <div class="panel"><div class="mocside put">Puts</div><div class="tablewrap" id="mocputs"></div></div>
+    </div>
+    <div class="panel tablewrap" style="margin-top:12px" id="mocdays"></div>
+  </section>
+
   <section id="results">
     <h2>Results</h2>
     <div class="panel chartbox">
@@ -349,7 +374,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
 
   <section id="webpage"><iframe id="webframe" title="Confluence web" loading="lazy"></iframe></section>
 
-  <footer><span>Read-only alerts. No orders are placed. Not financial advice.</span><span>Keys: <kbd>1</kbd>–<kbd>5</kbd> sections · <kbd>←</kbd> <kbd>→</kbd> ticker · <kbd>F</kbd> full-screen chart · <kbd>T</kbd> top</span></footer>
+  <footer><span>Read-only alerts. No orders are placed. Not financial advice.</span><span>Keys: <kbd>1</kbd>–<kbd>6</kbd> sections · <kbd>←</kbd> <kbd>→</kbd> ticker · <kbd>F</kbd> full-screen chart · <kbd>T</kbd> top</span></footer>
 <button class="totop" id="totop" title="Back to top (T)">↑</button>
 </div>
 
@@ -476,7 +501,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     if (!e.isIntersecting) return;
     document.querySelectorAll("a[data-sec]").forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + e.target.id));
   }), { rootMargin: "-45% 0px -50% 0px" });
-  ["daymap", "markets", "strategies", "alerts", "results"].forEach(id => { const el = $(id); if (el) spy.observe(el); });
+  ["daymap", "markets", "strategies", "alerts", "moc", "results"].forEach(id => { const el = $(id); if (el) spy.observe(el); });
   // sections fade in once as they come into view
   const rv = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); rv.unobserve(e.target); } }), { rootMargin: "0px 0px -8% 0px" });
   document.querySelectorAll(".wrap > section").forEach(el => { el.classList.add("reveal"); rv.observe(el); });
@@ -488,8 +513,8 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
   addEventListener("keydown", ev => {
     if (ev.ctrlKey || ev.metaKey || ev.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((ev.target || {}).tagName || "")) return;
     if (document.body.classList.contains("locked")) return;
-    const secs = ["daymap", "markets", "strategies", "alerts", "results"];
-    if (/^[1-5]$/.test(ev.key)) { page("desk"); $(secs[+ev.key - 1]).scrollIntoView({ behavior: "smooth" }); ev.preventDefault(); }
+    const secs = ["daymap", "markets", "strategies", "alerts", "moc", "results"];
+    if (/^[1-6]$/.test(ev.key)) { page("desk"); $(secs[+ev.key - 1]).scrollIntoView({ behavior: "smooth" }); ev.preventDefault(); }
     else if (ev.key === "t" || ev.key === "T") { scrollTo({ top: 0, behavior: "smooth" }); }
     else if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
       const tabs = [...document.querySelectorAll("#mtabs .tab")]; if (!tabs.length) return;
@@ -1018,6 +1043,40 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     $("days").querySelectorAll("tbody tr").forEach(tr => tr.style.cursor = "default");
   }
 
+  // ---------- MOC: Cupinator's SPX MOC as Milly posts it in #cup-moc (dashboard/milly_cupmoc.py) ----------
+  function renderMoc(d) {
+    const m = d.moc, label = { watching: "WATCHING", ready: "GETTING READY", fire: "FIRE", miss: "MISS" };
+    const box = (on, t) => `<span class="box${on ? " on" : ""}" title="${esc(t)}${on ? " ✓" : ""}"></span>`;
+    const key = `<span class="boxkey">boxes:${box(1, "")}hourly EMA above, untouched${box(1, "")}15m 20 EMA untouched above${box(1, "")}15m TTM turning up</span>`;
+    const cards = (m && m.day === d.day ? m.cards : []) || [];
+    let state;
+    if (!cards.length) state = d.market === "open" ? "Watching starts at 15:20 ET, the check at 15:40." : "No MOC cards today.";
+    else if (!m.checked) state = `<b>Watching</b> ${cards.length} contracts since ${esc(m.picked_at)} · the check is at 15:40 ET`;
+    else { const f = cards.filter(c => c.status === "fire").length; state = `<b>Checked ${esc(m.checked.slice(0, 5))}</b> · ${f} fire${f === 1 ? "" : "s"} · ${cards.filter(c => c.status === "miss").length} miss`; }
+    $("mochead").innerHTML = `<span>${state}</span><span class="muted">Cupinator's SPX MOC · every strike, no filter · goal +100%, no stop, held to the close · posted in #cup-moc</span>${key}`;
+    const table = side => {
+      const rows = cards.filter(c => c.side === side);
+      if (!rows.length) return `<div class="empty">–</div>`;
+      return `<table><thead><tr><th>Contract</th><th>Status</th><th class="num">Premium</th><th>Boxes</th><th class="num">Now</th><th class="num">Peak</th><th>Goal</th></tr></thead><tbody>`
+        + rows.map(c => {
+          const n = c.now || {}, ev = c.events || {}, fire = c.status === "fire";
+          const why = c.status === "miss" && (c.missing || []).length ? `<div class="dim" style="white-space:normal;font-size:11px">${esc(c.missing.join("; "))}</div>` : "";
+          return `<tr style="cursor:default"><td class="mono">${esc(c.contract)}${why}</td><td><span class="st ${esc(c.status)}">${esc(label[c.status] || c.status || "")}</span></td>`
+            + `<td class="num">${money(fire ? c.entry : c.premium)}</td>`
+            + `<td>${box(c.hourly_ok, c.hourly ? `hourly ${c.hourly[0]} EMA $${Number(c.hourly[1]).toFixed(2)} above, untouched` : "an untouched hourly EMA above")}${box(c.m15_ok, c.m15_ema ? `15m 20 EMA $${c.m15_ema.toFixed(2)} untouched, premium under it` : "15m 20 EMA")}${box(c.turning, "15m TTM turning up")}</td>`
+            + `<td class="num ${fire ? cls(n.pct) : ""}">${fire ? pct(n.pct, 0) : '<span class="dim">–</span>'}</td>`
+            + `<td class="num">${fire ? pct(n.peak_pct, 0) : '<span class="dim">–</span>'}</td>`
+            + `<td class="mono">${ev.goal ? `<span class="up">✅ ${esc(ev.goal[0])}</span>` : fire ? '<span class="dim">not yet</span>' : ""}</td></tr>`;
+        }).join("") + `</tbody></table>`;
+    };
+    $("moccalls").innerHTML = table("call"); $("mocputs").innerHTML = table("put");
+    const h = (m && m.history) || [];
+    $("mocdays").innerHTML = !h.length ? `<div class="empty">The MOC record starts with the first day Milly posts it.</div>`
+      : `<table><thead><tr><th>Day</th><th class="num">Fires</th><th class="num">Reached +100%</th><th class="num">As traded</th><th class="num">Held to close</th><th class="num">Misses</th></tr></thead><tbody>`
+        + h.slice().reverse().map(r => `<tr style="cursor:default"><td class="mono">${esc(r.day)}</td><td class="num">${r.fires}</td><td class="num">${r.fires ? r.goals + " of " + r.fires : "–"}</td>`
+          + `<td class="num ${cls(r.as_traded)}">${pct(r.as_traded, 0)}</td><td class="num ${cls(r.held)}">${pct(r.held, 0)}</td><td class="num">${r.misses}</td></tr>`).join("") + `</tbody></table>`;
+  }
+
   // ---------- SPX day map (08:00 estimated price action; milly/forecast/daymap.py) ----------
   const DMDRAW = {};
   function renderDaymap(d) {
@@ -1162,7 +1221,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
 
   function renderAll(fresh) {
     const d = state.data;
-    renderStatus(d); renderCards(d); try { renderDaymap(d); } catch (e) { console.error(e); } renderMarkets(d); renderAlerts(d); renderResults(d);
+    renderStatus(d); renderCards(d); try { renderDaymap(d); } catch (e) { console.error(e); } renderMarkets(d); renderAlerts(d); try { renderMoc(d); } catch (e) { console.error(e); } renderResults(d);
   }
 
   async function tick() {
