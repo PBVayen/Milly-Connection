@@ -1091,12 +1091,23 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     }
     const fmt = v => Math.round(v).toLocaleString("en-US");
     const hm = t => { const z = new Date(t * 1000); return String(z.getUTCHours()).padStart(2, "0") + ":" + String(z.getUTCMinutes()).padStart(2, "0"); };
+    // The market doesn't move in straight lines: each leg between turning points is drawn as an S-curve (cosine ease,
+    // flat at every high / low), sampled each minute. The turning points themselves are unchanged.
+    const wave = q => { const out = []; for (let i = 0; i + 1 < q.length; i++) { const [a, b] = [q[i], q[i + 1]], n = Math.max(1, Math.round((b[0] - a[0]) / 60));
+      for (let j = 0; j < n; j++) { const u = j / n; out.push({ time: Math.round(a[0] + (b[0] - a[0]) * u), value: a[1] + (b[1] - a[1]) * (1 - Math.cos(Math.PI * u)) / 2 }); } }
+      if (q.length) out.push({ time: q[q.length - 1][0], value: q[q.length - 1][1] }); return out; };
+    const mono = q => (q || []).filter((p, i, a) => i === 0 || p[0] > a[i - 1][0]);
+    const waveAt = (q, t) => { for (let i = 1; i < q.length; i++) if (q[i][0] >= t) { const [a, b] = [q[i - 1], q[i]], u = (t - a[0]) / ((b[0] - a[0]) || 1);
+      return a[1] + (b[1] - a[1]) * (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, u)))) / 2; } return q.length ? q[q.length - 1][1] : null; };
+    // the range band keeps its tested width but is centred on the curve, so it bends with it instead of kinking
+    const curvedBand = (band, q) => q.length < 2 ? band : band.map(b => { const c = waveAt(q, b[0]), h = (b[2] - b[1]) / 2; return c == null ? b : [b[0], c - h, c + h]; });
+    const mb = curvedBand(dm.band, mono(dm.points));
     const t0 = dm.path[0][0], t1 = dm.path[dm.path.length - 1][0];
     const own = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
     const hi = ch.c.addLineSeries({ color: "rgba(140,150,255,.35)", lineWidth: 1, lineStyle: 2, ...own });
     const lo = ch.c.addLineSeries({ color: "rgba(140,150,255,.35)", lineWidth: 1, lineStyle: 2, ...own });
-    hi.setData(dm.band.map(b => ({ time: b[0], value: b[2] })));
-    lo.setData(dm.band.map(b => ({ time: b[0], value: b[1] })));
+    hi.setData(mb.map(b => ({ time: b[0], value: b[2] })));
+    lo.setData(mb.map(b => ({ time: b[0], value: b[1] })));
     // Main line: the 10:00 redraw (hybrid) once it exists, else a 09:35 redraw promoted on a big pre-open move, else the
     // 08:00 map. From the main redraw's time on, the 08:00 line fades.
     const r10 = dm.redraw, r935 = dm.redraw935;
@@ -1107,7 +1118,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     const head = tm == null ? pts : pts.filter(p => p[0] < tm).concat([[tm, at(tm), "x", ""]]);
     const tail = tm == null ? [] : [[tm, at(tm), "x", ""]].concat(pts.filter(p => p[0] > tm));
     const est = ch.c.addLineSeries({ color: "#ff4d5e", lineWidth: 3, ...own, crosshairMarkerVisible: true, title: tm == null ? "estimate" : "08:00 map" });
-    est.setData(head.map(p => ({ time: p[0], value: p[1] })));
+    est.setData(wave(head));
     const mk = (p, faded) => {
       const up = p[2] === "H" || p[2] === "h", big = p[2] === "H" || p[2] === "L";
       return { time: p[0], position: p[2] === "C" ? "inBar" : up ? "aboveBar" : "belowBar", shape: "circle", size: big ? (faded ? 0.8 : 1.2) : 0.5,
@@ -1117,14 +1128,14 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     ch.series.push(hi, lo, est);
     if (tail.length > 1) {
       const fade = ch.c.addLineSeries({ color: "rgba(255,77,94,.35)", lineWidth: 2, ...own });
-      fade.setData(tail.map(p => ({ time: p[0], value: p[1] })));
+      fade.setData(wave(tail));
       fade.setMarkers(tail.filter(p => p[2] !== "x").map(p => mk(p, true)));
       ch.series.push(fade);
     }
     const alt = (dm.alt_points || []).filter((p, i, a) => i === 0 || p[0] > a[i - 1][0]);
     if (alt.length) {
       const al = ch.c.addLineSeries({ color: "rgba(255,77,94,.28)", lineWidth: 2, lineStyle: 1, ...own });
-      al.setData(alt.map(p => ({ time: p[0], value: p[1] })));
+      al.setData(wave(alt));
       ch.series.push(al);
     }
     // Redraw lines: the main one solid (with its band), a 09:35 redraw that is not (or no longer) main as a thin dashed reference.
@@ -1133,7 +1144,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
       const rp = r.points.filter((p, i, a) => i === 0 || p[0] > a[i - 1][0]);
       const s = ch.c.addLineSeries(isMain ? { color: "#ffa94d", lineWidth: 3, ...own, title: rdLabel(r) }
                                           : { color: "rgba(255,169,77,.55)", lineWidth: 1, lineStyle: 2, ...own, title: `${r.made} ref` });
-      s.setData(rp.map(p => ({ time: p[0], value: p[1] })));
+      s.setData(wave(rp));
       if (isMain) s.setMarkers(rp.filter(p => p[2] !== "N").map(p => ({ time: p[0], position: p[2] === "C" ? "inBar" : (p[2] === "H" || p[2] === "h") ? "aboveBar" : "belowBar",
         shape: "circle", size: (p[2] === "H" || p[2] === "L") ? 1 : 0.5, color: "#ffa94d", text: `${p[3]} ~${fmt(p[1])} ${hm(p[0])}` })));
       ch.series.push(s);
@@ -1167,14 +1178,14 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
       const ts = ch.c.timeScale(), pw = ts.width(), ph = H - 28;
       x.save(); x.beginPath(); x.rect(0, 0, pw, ph); x.clip();
       const up = [], dn = [];
-      dm.band.forEach(b => { const X = ts.timeToCoordinate(b[0]), y1 = est.priceToCoordinate(b[2]), y0 = est.priceToCoordinate(b[1]); if (X != null && y1 != null && y0 != null) { up.push([X, y1]); dn.push([X, y0]); } });
+      mb.forEach(b => { const X = ts.timeToCoordinate(b[0]), y1 = est.priceToCoordinate(b[2]), y0 = est.priceToCoordinate(b[1]); if (X != null && y1 != null && y0 != null) { up.push([X, y1]); dn.push([X, y0]); } });
       if (up.length > 1) {
         x.beginPath(); up.forEach(([X, Y], i) => i ? x.lineTo(X, Y) : x.moveTo(X, Y)); dn.reverse().forEach(([X, Y]) => x.lineTo(X, Y)); x.closePath();
         x.fillStyle = "rgba(110,120,230,.16)"; x.fill();
       }
       if (rd && rds) {
         const u = [], w = [];
-        rd.band.forEach(b => { const X = ts.timeToCoordinate(b[0]), y1 = rds.priceToCoordinate(b[2]), y0 = rds.priceToCoordinate(b[1]); if (X != null && y1 != null && y0 != null) { u.push([X, y1]); w.push([X, y0]); } });
+        curvedBand(rd.band, mono(rd.points)).forEach(b => { const X = ts.timeToCoordinate(b[0]), y1 = rds.priceToCoordinate(b[2]), y0 = rds.priceToCoordinate(b[1]); if (X != null && y1 != null && y0 != null) { u.push([X, y1]); w.push([X, y0]); } });
         if (u.length > 1) {
           x.beginPath(); u.forEach(([X, Y], i) => i ? x.lineTo(X, Y) : x.moveTo(X, Y)); w.reverse().forEach(([X, Y]) => x.lineTo(X, Y)); x.closePath();
           x.fillStyle = "rgba(255,169,77,.10)"; x.fill();
