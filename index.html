@@ -113,6 +113,11 @@ h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg
 .chart { height: clamp(440px, 64vh, 720px); width: 100%; }
 .chart.sm { height: clamp(380px, 52vh, 560px); }
 .dmgrid { display: grid; gap: 7px; font-size: 13px; line-height: 1.55; }
+.nmstrip { display: flex; gap: 4px; align-items: flex-end; overflow-x: auto; padding: 2px 0; }
+.nmh { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 26px; flex: 1; }
+.nmh span { font-size: 10px; color: var(--muted, #8a8fa3); font-family: "JetBrains Mono", monospace; }
+.nmb { height: 54px; width: 100%; display: flex; gap: 2px; align-items: flex-end; }
+.nmb i { flex: 1; border-radius: 2px 2px 0 0; opacity: .85; min-height: 1px; }
 .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); padding: 10px 4px 0; }
 
 /* tables */
@@ -296,7 +301,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
   <div class="hin">
     <a class="brand" href="#top" data-page="desk"><div class="mark">M</div><h1 class="sheen">Milly Connection</h1><span>0DTE desk</span></a>
     <nav class="secnav" id="secnav">
-      <a href="#daymap" data-sec>Day map<kbd>1</kbd></a><a href="#markets" data-sec>Markets<kbd>2</kbd></a><a href="#strategies" data-sec>Strategies<kbd>3</kbd></a><a href="#alerts" data-sec>Alerts<kbd>4</kbd></a><a href="#moc" data-sec>MOC<kbd>5</kbd></a><a href="#results" data-sec>Results<kbd>6</kbd></a><a href="#web" data-page="web" class="cup">Confluence web</a>
+      <a href="#daymap" data-sec>Day map<kbd>1</kbd></a><a href="#nightmap" data-sec>Night map<kbd>2</kbd></a><a href="#markets" data-sec>Markets<kbd>3</kbd></a><a href="#strategies" data-sec>Strategies<kbd>4</kbd></a><a href="#alerts" data-sec>Alerts<kbd>5</kbd></a><a href="#moc" data-sec>MOC<kbd>6</kbd></a><a href="#results" data-sec>Results<kbd>7</kbd></a><a href="#web" data-page="web" class="cup">Confluence web</a>
     </nav>
     <div class="status"><span class="status" id="status"></span><button class="lock" id="lock" title="Forget the passphrase on this device">Lock</button></div>
   </div>
@@ -312,6 +317,16 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
       <div class="legend" id="dlegend"></div>
     </div>
     <div class="panel" style="margin-top:12px;padding:14px 16px" id="dinfo"></div>
+  </section>
+
+  <section id="nightmap">
+    <h2>SPX night map</h2>
+    <div class="panel chartbox">
+      <div class="charthead" id="nhead"></div>
+      <div class="chartwrap"><div class="chart" id="nchart"></div><canvas class="gexc" id="nband"></canvas></div>
+      <div class="legend" id="nlegend"></div>
+    </div>
+    <div class="panel" style="margin-top:12px;padding:14px 16px" id="ninfo"></div>
   </section>
 
   <section id="markets">
@@ -501,7 +516,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     if (!e.isIntersecting) return;
     document.querySelectorAll("a[data-sec]").forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + e.target.id));
   }), { rootMargin: "-45% 0px -50% 0px" });
-  ["daymap", "markets", "strategies", "alerts", "moc", "results"].forEach(id => { const el = $(id); if (el) spy.observe(el); });
+  ["daymap", "nightmap", "markets", "strategies", "alerts", "moc", "results"].forEach(id => { const el = $(id); if (el) spy.observe(el); });
   // sections fade in once as they come into view
   const rv = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); rv.unobserve(e.target); } }), { rootMargin: "0px 0px -8% 0px" });
   document.querySelectorAll(".wrap > section").forEach(el => { el.classList.add("reveal"); rv.observe(el); });
@@ -509,12 +524,12 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
   const top = $("totop");
   addEventListener("scroll", () => top.classList.toggle("show", scrollY > 700), { passive: true });
   top.onclick = () => scrollTo({ top: 0, behavior: "smooth" });
-  // keyboard: 1-5 sections, left/right ticker, F full-screen market chart, T top
+  // keyboard: 1-7 sections, left/right ticker, F full-screen market chart, T top
   addEventListener("keydown", ev => {
     if (ev.ctrlKey || ev.metaKey || ev.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((ev.target || {}).tagName || "")) return;
     if (document.body.classList.contains("locked")) return;
-    const secs = ["daymap", "markets", "strategies", "alerts", "moc", "results"];
-    if (/^[1-6]$/.test(ev.key)) { page("desk"); $(secs[+ev.key - 1]).scrollIntoView({ behavior: "smooth" }); ev.preventDefault(); }
+    const secs = ["daymap", "nightmap", "markets", "strategies", "alerts", "moc", "results"];
+    if (/^[1-7]$/.test(ev.key)) { page("desk"); $(secs[+ev.key - 1]).scrollIntoView({ behavior: "smooth" }); ev.preventDefault(); }
     else if (ev.key === "t" || ev.key === "T") { scrollTo({ top: 0, behavior: "smooth" }); }
     else if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
       const tabs = [...document.querySelectorAll("#mtabs .tab")]; if (!tabs.length) return;
@@ -1077,6 +1092,85 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
           + `<td class="num ${cls(r.as_traded)}">${pct(r.as_traded, 0)}</td><td class="num ${cls(r.held)}">${pct(r.held, 0)}</td><td class="num">${r.misses}</td></tr>`).join("") + `</tbody></table>`;
   }
 
+  // ---------- SPX night map (overnight GTH 20:00 -> 09:25 ET from ES futures; milly/forecast/nightmap.py) ----------
+  const NMDRAW = {};
+  function renderNightmap(d) {
+    const nm = d.nightmap, ch = chart("nchart");
+    clear(ch);
+    const cv = $("nband");
+    if (!nm) {
+      $("nhead").innerHTML = `<span><b>SPX night map</b></span><span class="muted">Drawn at 20:20 ET, Sunday to Thursday nights</span>`;
+      $("ninfo").innerHTML = `<div class="muted">No night map yet. It appears here at 20:20 ET with the typical overnight path, the 80% band, when the night's high and low usually print, and the chance each level gets tagged before 09:25.</div>`;
+      $("nlegend").innerHTML = ""; NMDRAW.f = null; cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
+      return;
+    }
+    const fmt = v => Math.round(v).toLocaleString("en-US");
+    const hm = t => { const z = new Date(t * 1000); return String(z.getUTCHours()).padStart(2, "0") + ":" + String(z.getUTCMinutes()).padStart(2, "0"); };
+    const wave = q => { const out = []; for (let i = 0; i + 1 < q.length; i++) { const [a, b] = [q[i], q[i + 1]], n = Math.max(1, Math.round((b[0] - a[0]) / 300));
+      for (let j = 0; j < n; j++) { const u = j / n; out.push({ time: Math.round(a[0] + (b[0] - a[0]) * u), value: a[1] + (b[1] - a[1]) * (1 - Math.cos(Math.PI * u)) / 2 }); } }
+      if (q.length) out.push({ time: q[q.length - 1][0], value: q[q.length - 1][1] }); return out; };
+    const mono = q => (q || []).filter((p, i, a) => i === 0 || p[0] > a[i - 1][0]);
+    const pts = mono(nm.points), endT = nm.path[nm.path.length - 1][0];
+    const ext = pts.concat(pts[pts.length - 1][0] < endT ? [[endT, pts[pts.length - 1][1], "x", ""]] : []);
+    const wv = wave(ext);
+    // the band keeps its tested half-width (interpolated between the hourly points) but follows the curve
+    const halfAt = t => { const b = nm.band; for (let i = 1; i < b.length; i++) if (b[i][0] >= t) { const u = (t - b[i - 1][0]) / ((b[i][0] - b[i - 1][0]) || 1);
+      return ((b[i - 1][2] - b[i - 1][1]) * (1 - u) + (b[i][2] - b[i][1]) * u) / 2; } return (b[b.length - 1][2] - b[b.length - 1][1]) / 2; };
+    const mb = wv.map(p => { const h = halfAt(p.time); return [p.time, p.value - h, p.value + h]; });
+    const own = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
+    const hi = ch.c.addLineSeries({ color: "rgba(140,150,255,.35)", lineWidth: 1, lineStyle: 2, ...own });
+    const lo = ch.c.addLineSeries({ color: "rgba(140,150,255,.35)", lineWidth: 1, lineStyle: 2, ...own });
+    hi.setData(mb.map(b => ({ time: b[0], value: b[2] }))); lo.setData(mb.map(b => ({ time: b[0], value: b[1] })));
+    const est = ch.c.addLineSeries({ color: "#ff4d5e", lineWidth: 3, ...own, crosshairMarkerVisible: true, title: "night estimate" });
+    est.setData(wv);
+    est.setMarkers(pts.filter(p => p[2] === "H" || p[2] === "L").map(p => ({ time: p[0], position: p[2] === "H" ? "aboveBar" : "belowBar", shape: "circle", size: 1.2, color: "#ff4d5e", text: `${p[3]} ~${fmt(p[1])} ${hm(p[0])}` })));
+    ch.series.push(hi, lo, est);
+    const alt = mono(nm.alt_points);
+    if (alt.length) { const al = ch.c.addLineSeries({ color: "rgba(255,77,94,.28)", lineWidth: 2, ...own }); al.setData(wave(alt)); ch.series.push(al); }
+    if ((nm.actual || []).length) {
+      const act = ch.c.addLineSeries({ color: "#f3f9fd", lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "ES in SPX terms" });
+      act.setData(mono(nm.actual).map(a => ({ time: a[0], value: a[1] }))); ch.series.push(act);
+    }
+    ch.lines = [];
+    (nm.levels || []).forEach(([price, name, pc]) => ch.lines.push({ s: est, l: est.createPriceLine({ price, title: `${name} ${pc}%`, color: /gamma|wall/.test(name) ? "#9b6dff" : name === "4:00 close" ? "#f5c451" : "rgba(191,231,248,.6)", lineWidth: 1, lineStyle: 2, axisLabelVisible: true }) }));
+    ch.c.timeScale().fitContent();
+    const el = $("nchart");
+    const draw = () => {
+      const dpr = window.devicePixelRatio || 1, W = el.clientWidth, H = el.clientHeight;
+      if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + "px"; cv.style.height = H + "px"; }
+      const x = cv.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+      const ts = ch.c.timeScale(), pw = ts.width(), ph = H - 28;
+      x.save(); x.beginPath(); x.rect(0, 0, pw, ph); x.clip();
+      const up = [], dn = [];
+      mb.forEach(b => { const X = ts.timeToCoordinate(b[0]), y1 = est.priceToCoordinate(b[2]), y0 = est.priceToCoordinate(b[1]); if (X != null && y1 != null && y0 != null) { up.push([X, y1]); dn.push([X, y0]); } });
+      if (up.length > 1) { x.beginPath(); up.forEach(([X, Y], i) => i ? x.lineTo(X, Y) : x.moveTo(X, Y)); dn.reverse().forEach(([X, Y]) => x.lineTo(X, Y)); x.closePath(); x.fillStyle = "rgba(110,120,230,.16)"; x.fill(); }
+      x.restore();
+    };
+    NMDRAW.f = draw;
+    if (!ch.nmHooked) {
+      ch.nmHooked = true;
+      let raf = 0; const kick = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => NMDRAW.f && NMDRAW.f()); };
+      ch.c.timeScale().subscribeVisibleLogicalRangeChange(kick); ch.c.subscribeCrosshairMove(kick);
+      try { new ResizeObserver(kick).observe(el); } catch (e) { }
+    }
+    requestAnimationFrame(draw);
+    const t = nm.timing || {}, g = nm.grade;
+    const eve = new Date(nm.eve + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+    $("nhead").innerHTML = `<span><b>SPX night map</b> · ${esc(eve)} 20:00 → 09:25 ET · drawn ${esc(nm.made.slice(11))} ET</span><span class="muted">20:00 ~${fmt(nm.anchor)} (ES ${nm.anchor_es.toFixed(2)} − basis ${nm.basis.toFixed(2)}) · VIX ${nm.vix.toFixed(1)}</span>`;
+    const mx = Math.max(1, ...(t.hours || []).map(h => Math.max(h[1], h[2])));
+    const strip = (t.hours || []).map(([h, a, b]) => `<div class="nmh" title="${esc(h)}: night high ${a}% · night low ${b}%"><div class="nmb"><i style="height:${Math.round(100 * a / mx)}%;background:#2ecc8f"></i><i style="height:${Math.round(100 * b / mx)}%;background:#ff4d5e"></i></div><span>${esc(h.slice(0, 2))}</span></div>`).join("");
+    const extremes = pts.filter(p => p[2] === "H" || p[2] === "L").map(p => `<b>${p[3]}</b> ~${fmt(p[1])} around ${hm(p[0])}`).join(" → ");
+    $("ninfo").innerHTML = `<div class="dmgrid">
+      ${g ? `<div style="color:#f3f9fd"><b>${g.final === false ? `So far tonight (to ${esc(g.as_of || "")})` : "How the night went"}:</b> high ${fmt(g.high)} at ${esc(g.high_at)}, low ${fmt(g.low)} at ${esc(g.low_at)} · range ${g.range_pts} pts (map ~${g.map_range_pts}) · band held ${g.band_held_pct}% of the night${g.tagged && g.tagged.length ? ` · tagged: ${g.tagged.map(esc).join(", ")}` : ""}</div>` : ""}
+      <div>Path: ${extremes} · typical night ±~${nm.up_pts}/${nm.down_pts} pts from 20:00, range ~${fmt(nm.range_pts)} pts</div>
+      <div>When the night's high <span style="color:#2ecc8f">■</span> and low <span style="color:#ff4d5e">■</span> print (% of ${nm.nights} nights, by hour ET). The first hour (Asia open) and the 08:00 hour (data, run into the open) carry most of them; 23:00-02:00 is usually dead.</div>
+      <div class="nmstrip">${strip}</div>
+      <div>Levels, with the chance the night tags them before 09:25 (from nights of the same VIX-scaled size; checked out of sample: said 20% → tagged 19%, said 80% → 83%): ${(nm.levels || []).map(([v, n, p]) => `${esc(n)} <b>${fmt(v)}</b> ${p}%`).join(" · ")}</div>
+      <div><b>What this map is:</b> range, timing and levels for the overnight session. <b>It is not a direction call</b>: on 363 test nights the line's end side matched always-up (59%), no better. Read it for how far and when, not which way.</div>
+      <div class="muted">${esc(nm.note)}</div></div>`;
+    $("nlegend").innerHTML = `<span style="color:#ff4d5e">━ typical night</span><span style="color:rgba(255,77,94,.6)">━ mirror night</span><span style="color:#8c96ff">▒ 80% band</span>${(nm.actual || []).length ? `<span style="color:#f3f9fd">━ actual (ES in SPX terms)</span>` : ""}<span style="color:#f5c451">┄ 4:00 close</span><span style="color:#bfe7f8">┄ day high / low</span>${nm.gamma ? `<span style="color:#9b6dff">┄ gamma walls / flip</span>` : ""}`;
+  }
+
   // ---------- SPX day map (08:00 estimated price action; milly/forecast/daymap.py) ----------
   const DMDRAW = {};
   function renderDaymap(d) {
@@ -1232,7 +1326,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
 
   function renderAll(fresh) {
     const d = state.data;
-    renderStatus(d); renderCards(d); try { renderDaymap(d); } catch (e) { console.error(e); } renderMarkets(d); renderAlerts(d); try { renderMoc(d); } catch (e) { console.error(e); } renderResults(d);
+    renderStatus(d); renderCards(d); try { renderDaymap(d); } catch (e) { console.error(e); } try { renderNightmap(d); } catch (e) { console.error(e); } renderMarkets(d); renderAlerts(d); try { renderMoc(d); } catch (e) { console.error(e); } renderResults(d);
   }
 
   async function tick() {
