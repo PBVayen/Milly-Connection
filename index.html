@@ -1228,12 +1228,25 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     // 08:00 map. From the main redraw's time on, the 08:00 line fades.
     const r10 = dm.redraw, r935 = dm.redraw935;
     const mainRd = r10 && r10.main ? r10 : (r935 && r935.main ? r935 : null);
+    // Stale check: once the last 3 SPX minutes all sit outside a line's 80% band, that line's levels no longer apply
+    // today, so it is drawn grey with a warning (it comes back if price returns inside the band).
+    const spx = ((d.markets || {}).SPX || {}).bars || [];
+    const today = spx.filter(b => b[0] >= t0 && b[0] <= t1 + 60);
+    const bandAt = (B, t) => { if (!B.length || t < B[0][0] || t > B[B.length - 1][0]) return null;
+      for (let i = 1; i < B.length; i++) if (B[i][0] >= t) { const [a, b] = [B[i - 1], B[i]], u = (t - a[0]) / ((b[0] - a[0]) || 1);
+        return [a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]; } return [B[0][1], B[0][2]]; };
+    const outside = (B, b) => { const z = bandAt(B, b[0]); return z ? (b[4] > z[1] ? 1 : b[4] < z[0] ? -1 : 0) : 0; };
+    const staleSince = B => { const n = today.length; if (n < 3) return null; const s = outside(B, today[n - 1]);
+      if (!s || outside(B, today[n - 2]) !== s || outside(B, today[n - 3]) !== s) return null;
+      let i = n - 1; while (i > 0 && outside(B, today[i - 1]) === s) i--; return { t: today[i][0], side: s, by: s > 0 ? today[n - 1][4] - bandAt(B, today[n - 1][0])[1] : bandAt(B, today[n - 1][0])[0] - today[n - 1][4] }; };
+    const GREY = "rgba(150,152,170,.6)";
     const tm = mainRd ? mainRd.points[0][0] : null;
     const pts = dm.points.filter((p, i, a) => i === 0 || p[0] > a[i - 1][0]);
     const at = t => { for (let i = 1; i < pts.length; i++) if (pts[i][0] >= t) { const [a, b] = [pts[i - 1], pts[i]]; return a[1] + (b[1] - a[1]) * (t - a[0]) / ((b[0] - a[0]) || 1); } return pts[pts.length - 1][1]; };
     const head = tm == null ? pts : pts.filter(p => p[0] < tm).concat([[tm, at(tm), "x", ""]]);
     const tail = tm == null ? [] : [[tm, at(tm), "x", ""]].concat(pts.filter(p => p[0] > tm));
-    const est = ch.c.addLineSeries({ color: "#ff4d5e", lineWidth: 3, ...own, crosshairMarkerVisible: true, title: tm == null ? "estimate" : "08:00 map" });
+    const mapStale = tm == null ? staleSince(mb) : null;
+    const est = ch.c.addLineSeries({ color: mapStale ? GREY : "#ff4d5e", lineWidth: mapStale ? 2 : 3, ...(mapStale ? { lineStyle: 2 } : {}), ...own, crosshairMarkerVisible: true, title: tm == null ? (mapStale ? "estimate (stale)" : "estimate") : "08:00 map" });
     est.setData(wave(head));
     const mk = (p, faded) => {
       const up = p[2] === "H" || p[2] === "h", big = p[2] === "H" || p[2] === "L";
@@ -1256,23 +1269,24 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     }
     // Redraw lines: the main one solid (with its band), a 09:35 redraw that is not (or no longer) main as a thin dashed reference.
     const rdLabel = r => r.label || `${r.made} redraw`;
+    let rdStale = null;
     const drawRd = (r, isMain) => {
       const rp = r.points.filter((p, i, a) => i === 0 || p[0] > a[i - 1][0]);
-      const s = ch.c.addLineSeries(isMain ? { color: "#ffa94d", lineWidth: 3, ...own, title: rdLabel(r) }
+      const st = isMain && rdStale;
+      const s = ch.c.addLineSeries(isMain ? { color: st ? GREY : "#ffa94d", lineWidth: st ? 2 : 3, ...(st ? { lineStyle: 2 } : {}), ...own, title: rdLabel(r) + (st ? " (stale)" : "") }
                                           : { color: "rgba(255,169,77,.55)", lineWidth: 1, lineStyle: 2, ...own, title: `${r.made} ref` });
       s.setData(wave(rp));
       if (isMain) s.setMarkers(rp.filter(p => p[2] !== "N").map(p => ({ time: p[0], position: p[2] === "C" ? "inBar" : (p[2] === "H" || p[2] === "h") ? "aboveBar" : "belowBar",
-        shape: "circle", size: (p[2] === "H" || p[2] === "L") ? 1 : 0.5, color: "#ffa94d", text: `${p[3]} ~${fmt(p[1])} ${hm(p[0])}` })));
+        shape: "circle", size: (p[2] === "H" || p[2] === "L") ? 1 : 0.5, color: st ? GREY : "#ffa94d", text: `${p[3]} ~${fmt(p[1])} ${hm(p[0])}` })));
       ch.series.push(s);
       return s;
     };
     // an old-format 10:00 redraw (no "main" flag) still draws solid, as before
     const rd = mainRd || (r10 && !("main" in r10) ? r10 : null);
+    if (rd) rdStale = staleSince(curvedBand(rd.band, mono(rd.points)));
     const rds = rd ? drawRd(rd, true) : null;
     if (r935 && r935 !== rd) drawRd(r935, false);
     if (r10 && r10 !== rd) drawRd(r10, false);
-    const spx = ((d.markets || {}).SPX || {}).bars || [];
-    const today = spx.filter(b => b[0] >= t0 && b[0] <= t1 + 60);
     if (today.length) {
       const act = ch.c.addLineSeries({ color: "#f3f9fd", lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "SPX" });
       act.setData(today.map(b => ({ time: b[0], value: b[4] })));
@@ -1304,7 +1318,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
         curvedBand(rd.band, mono(rd.points)).forEach(b => { const X = ts.timeToCoordinate(b[0]), y1 = rds.priceToCoordinate(b[2]), y0 = rds.priceToCoordinate(b[1]); if (X != null && y1 != null && y0 != null) { u.push([X, y1]); w.push([X, y0]); } });
         if (u.length > 1) {
           x.beginPath(); u.forEach(([X, Y], i) => i ? x.lineTo(X, Y) : x.moveTo(X, Y)); w.reverse().forEach(([X, Y]) => x.lineTo(X, Y)); x.closePath();
-          x.fillStyle = "rgba(255,169,77,.10)"; x.fill();
+          x.fillStyle = rdStale ? "rgba(150,152,170,.06)" : "rgba(255,169,77,.10)"; x.fill();
         }
       }
       if (g && g.orbs && g.orbs.length) {
@@ -1330,7 +1344,10 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     const extremes = dm.points.filter(p => p[2] === "H" || p[2] === "L").map(p => `<b>${p[3]}</b> ~${fmt(p[1])} around ${hm(p[0])}`).join(" → ");
     $("dhead").innerHTML = `<span><b>SPX day map</b> · ${esc(dm.day)} · drawn ${esc(dm.made)} ET</span><span class="muted">8:00 ~${fmt(dm.p800)} · gap ${dm.gap_pct > 0 ? "+" : ""}${dm.gap_pct.toFixed(2)}% · VIX ${dm.vix.toFixed(1)}${rd && rd.main ? ` · main line: ${esc(rdLabel(rd).replace(" (main)", ""))}` : ""}</span>`;
     const gl = g ? `<div>Dealer gamma <b>${esc(g.regime || "")}</b>${g.total_text ? ` (${esc(g.total_text)})` : ""}: ${g.regime === "negative" ? "trend day, moves can extend" : g.regime === "positive" ? "range day, expect pinning" : "on the flip, could go either way"}${g.flip ? ` · flip ${fmt(g.flip)}` : ""}${g.call_wall ? ` · call wall ${fmt(g.call_wall)}` : ""}${g.put_wall ? ` · put wall ${fmt(g.put_wall)}` : ""}</div>` : "";
+    const stw = rd ? rdStale : mapStale;
+    const staleDiv = stw ? `<div style="color:#ffcf6b"><b>⚠ SPX left the ${esc(rd ? rdLabel(rd).replace(" (main)", "") : "08:00 map")} 80% band at ${hm(stw.t)}</b> (now ~${fmt(Math.abs(stw.by))} pts ${stw.side > 0 ? "above" : "below"} it), so that line's high / low / close levels no longer apply today and it is greyed out. Use the level lines, gap fill and gamma walls / flip instead. It turns orange again if price comes back inside the band.</div>` : "";
     $("dinfo").innerHTML = `<div class="dmgrid">
+      ${staleDiv}
       <div>Path: ${extremes} · close ~${fmt(dm.close)}</div>
       ${dm.timing ? `<div>Typical timing: <b>low ~${esc(dm.timing.low)}, high ~${esc(dm.timing.high)}</b>. Low-first happens on ${dm.timing.low_first_pct}% of days, a coin flip, so the faint line is the mirror day (high first).</div>` : `<div>Similar mornings put the <b>${dm.low_first ? "low first, then the high" : "high first, then the low"}</b> (${dm.order_pct}% of ${dm.analogs})</div>`}
       ${rd ? `<div style="color:#ffa94d"><b>${esc(rdLabel(rd))}</b> from the live price: ${rd.points.filter(p => p[2] === "H" || p[2] === "L").map(p => `${p[3]} ~${fmt(p[1])} around ${hm(p[0])}`).join(" → ")}${rd.main ? `. From ${hm(tm)} this is the main estimate and the 08:00 line fades.` : ""}</div>` : ""}
