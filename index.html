@@ -1121,7 +1121,8 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     const hi = ch.c.addLineSeries({ color: "rgba(140,150,255,.35)", lineWidth: 1, lineStyle: 2, ...own });
     const lo = ch.c.addLineSeries({ color: "rgba(140,150,255,.35)", lineWidth: 1, lineStyle: 2, ...own });
     hi.setData(mb.map(b => ({ time: b[0], value: b[2] }))); lo.setData(mb.map(b => ({ time: b[0], value: b[1] })));
-    const est = ch.c.addLineSeries({ color: "#ff4d5e", lineWidth: 3, ...own, crosshairMarkerVisible: true, title: "night estimate" });
+    const rd = nm.redraw;                         // hourly redraw from the live price: the main line once it exists
+    const est = ch.c.addLineSeries({ color: rd ? "rgba(255,77,94,.4)" : "#ff4d5e", lineWidth: rd ? 2 : 3, ...own, crosshairMarkerVisible: true, title: rd ? "20:00 map" : "night estimate" });
     est.setData(wv);
     est.setMarkers(pts.filter(p => p[2] === "H" || p[2] === "L").map(p => ({ time: p[0], position: p[2] === "H" ? "aboveBar" : "belowBar", shape: "circle", size: 1.2, color: "#ff4d5e", text: `${p[3]} ~${fmt(p[1])} ${hm(p[0])}` })));
     ch.series.push(hi, lo, est);
@@ -1131,8 +1132,21 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
       const act = ch.c.addLineSeries({ color: "#f3f9fd", lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "ES in SPX terms" });
       act.setData(mono(nm.actual).map(a => ({ time: a[0], value: a[1] }))); ch.series.push(act);
     }
+    let rds = null;
+    if (rd) {
+      rds = ch.c.addLineSeries({ color: "#ffa94d", lineWidth: 3, ...own, title: `${rd.made} redraw` });
+      rds.setData(rd.line.map(p => ({ time: p[0], value: p[1] })));
+      const mk = ch.c.addLineSeries({ color: "rgba(0,0,0,0)", lineWidth: 1, lineVisible: false, ...own });
+      // both rest extremes can share an hour: nudge the second one a minute so the chart keeps both markers
+      const ex = [[rd.hi[0], rd.hi[1], "H"], [rd.lo[0], rd.lo[1], "L"]].sort((a, b) => a[0] - b[0]);
+      if (ex[1][0] <= ex[0][0]) ex[1][0] = ex[0][0] + 60;
+      mk.setData(ex.map(p => ({ time: p[0], value: p[1] })));
+      mk.setMarkers(ex.map(p => ({ time: p[0], position: p[2] === "H" ? "aboveBar" : "belowBar", shape: "circle", size: 1, color: "#ffa94d", text: `rest ${p[2] === "H" ? "HIGH" : "LOW"} ~${fmt(p[1])} ${hm(p[0])}` })));
+      ch.series.push(rds, mk);
+    }
     ch.lines = [];
-    (nm.levels || []).forEach(([price, name, pc]) => ch.lines.push({ s: est, l: est.createPriceLine({ price, title: `${name} ${pc}%`, color: /gamma|wall/.test(name) ? "#9b6dff" : name === "4:00 close" ? "#f5c451" : "rgba(191,231,248,.6)", lineWidth: 1, lineStyle: 2, axisLabelVisible: true }) }));
+    const lvls = rd ? rd.levels : (nm.levels || []);
+    lvls.forEach(([price, name, pc]) => ch.lines.push({ s: est, l: est.createPriceLine({ price, title: pc === "tagged" ? `${name} ✓` : `${name} ${pc}%`, color: /gamma|wall/.test(name) ? "#9b6dff" : name === "4:00 close" ? "#f5c451" : "rgba(191,231,248,.6)", lineWidth: 1, lineStyle: 2, axisLabelVisible: true }) }));
     ch.c.timeScale().fitContent();
     const el = $("nchart");
     const draw = () => {
@@ -1143,7 +1157,12 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
       x.save(); x.beginPath(); x.rect(0, 0, pw, ph); x.clip();
       const up = [], dn = [];
       mb.forEach(b => { const X = ts.timeToCoordinate(b[0]), y1 = est.priceToCoordinate(b[2]), y0 = est.priceToCoordinate(b[1]); if (X != null && y1 != null && y0 != null) { up.push([X, y1]); dn.push([X, y0]); } });
-      if (up.length > 1) { x.beginPath(); up.forEach(([X, Y], i) => i ? x.lineTo(X, Y) : x.moveTo(X, Y)); dn.reverse().forEach(([X, Y]) => x.lineTo(X, Y)); x.closePath(); x.fillStyle = "rgba(110,120,230,.16)"; x.fill(); }
+      if (up.length > 1) { x.beginPath(); up.forEach(([X, Y], i) => i ? x.lineTo(X, Y) : x.moveTo(X, Y)); dn.reverse().forEach(([X, Y]) => x.lineTo(X, Y)); x.closePath(); x.fillStyle = rd ? "rgba(110,120,230,.07)" : "rgba(110,120,230,.16)"; x.fill(); }
+      if (rd && rds) {
+        const u = [], w = [];
+        rd.band.forEach(b => { const X = ts.timeToCoordinate(b[0]), y1 = rds.priceToCoordinate(b[2]), y0 = rds.priceToCoordinate(b[1]); if (X != null && y1 != null && y0 != null) { u.push([X, y1]); w.push([X, y0]); } });
+        if (u.length > 1) { x.beginPath(); u.forEach(([X, Y], i) => i ? x.lineTo(X, Y) : x.moveTo(X, Y)); w.reverse().forEach(([X, Y]) => x.lineTo(X, Y)); x.closePath(); x.fillStyle = "rgba(255,169,77,.13)"; x.fill(); }
+      }
       x.restore();
     };
     NMDRAW.f = draw;
@@ -1160,7 +1179,10 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     const mx = Math.max(1, ...(t.hours || []).map(h => Math.max(h[1], h[2])));
     const strip = (t.hours || []).map(([h, a, b]) => `<div class="nmh" title="${esc(h)}: night high ${a}% · night low ${b}%"><div class="nmb"><i style="height:${Math.round(100 * a / mx)}%;background:#2ecc8f"></i><i style="height:${Math.round(100 * b / mx)}%;background:#ff4d5e"></i></div><span>${esc(h.slice(0, 2))}</span></div>`).join("");
     const extremes = pts.filter(p => p[2] === "H" || p[2] === "L").map(p => `<b>${p[3]}</b> ~${fmt(p[1])} around ${hm(p[0])}`).join(" → ");
+    const ev = nm.event;
     $("ninfo").innerHTML = `<div class="dmgrid">
+      ${ev ? `<div style="color:#f5c451"><b>⚠️ ${esc(ev.name)} at 8:30 ${esc(new Date(ev.morning + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }))}:</b> the 8:00 hour set the night's high or low on <b>${ev.rate}%</b> of ${esc(ev.name)} nights (16 years of ES), vs ~${ev.base}% on other nights. Expect the night's big move in that hour.</div>` : ""}
+      ${rd ? `<div style="color:#ffa94d"><b>${esc(rd.made)} redraw</b> from SPX ~${fmt(rd.price)} (range so far ${rd.range_so_far} pts, ${rd.ratio}× a typical night by now): rest of the night <b>high ~${fmt(rd.hi[1])} around ${esc(rd.hi_at)}</b>, <b>low ~${fmt(rd.lo[1])} around ${esc(rd.lo_at)}</b>. Redrawn every hour from 21:00; it is the main line and the 20:00 map fades (tested: rest-of-night high/low error 10-14% lower early in the night, ~27% at 03:00, ~40% by 06:00). Level chances update with it (✓ = already tagged).</div>` : ""}
       ${g ? `<div style="color:#f3f9fd"><b>${g.final === false ? `So far tonight (to ${esc(g.as_of || "")})` : "How the night went"}:</b> high ${fmt(g.high)} at ${esc(g.high_at)}, low ${fmt(g.low)} at ${esc(g.low_at)} · range ${g.range_pts} pts (map ~${g.map_range_pts}) · band held ${g.band_held_pct}% of the night${g.tagged && g.tagged.length ? ` · tagged: ${g.tagged.map(esc).join(", ")}` : ""}</div>` : ""}
       <div>Path: ${extremes} · typical night ±~${nm.up_pts}/${nm.down_pts} pts from 20:00, range ~${fmt(nm.range_pts)} pts</div>
       <div>When the night's high <span style="color:#2ecc8f">■</span> and low <span style="color:#ff4d5e">■</span> print (% of ${nm.nights} nights, by hour ET). The first hour (Asia open) and the 08:00 hour (data, run into the open) carry most of them; 23:00-02:00 is usually dead.</div>
@@ -1168,7 +1190,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
       <div>Levels, with the chance the night tags them before 09:25 (from nights of the same VIX-scaled size; checked out of sample: said 20% → tagged 19%, said 80% → 83%): ${(nm.levels || []).map(([v, n, p]) => `${esc(n)} <b>${fmt(v)}</b> ${p}%`).join(" · ")}</div>
       <div><b>What this map is:</b> range, timing and levels for the overnight session. <b>It is not a direction call</b>: on 363 test nights the line's end side matched always-up (59%), no better. Read it for how far and when, not which way.</div>
       <div class="muted">${esc(nm.note)}</div></div>`;
-    $("nlegend").innerHTML = `<span style="color:#ff4d5e">━ typical night</span><span style="color:rgba(255,77,94,.6)">━ mirror night</span><span style="color:#8c96ff">▒ 80% band</span>${(nm.actual || []).length ? `<span style="color:#f3f9fd">━ actual (ES in SPX terms)</span>` : ""}<span style="color:#f5c451">┄ 4:00 close</span><span style="color:#bfe7f8">┄ day high / low</span>${nm.gamma ? `<span style="color:#9b6dff">┄ gamma walls / flip</span>` : ""}`;
+    $("nlegend").innerHTML = (rd ? `<span style="color:#ffa94d">━ ${esc(rd.made)} redraw (main) ▒ its 80% band</span>` : "") + `<span style="color:#ff4d5e">━ ${rd ? "20:00 map (faded)" : "typical night"}</span><span style="color:rgba(255,77,94,.6)">━ mirror night</span><span style="color:#8c96ff">▒ 80% band</span>${(nm.actual || []).length ? `<span style="color:#f3f9fd">━ actual (ES in SPX terms)</span>` : ""}<span style="color:#f5c451">┄ 4:00 close</span><span style="color:#bfe7f8">┄ day high / low</span>${nm.gamma ? `<span style="color:#9b6dff">┄ gamma walls / flip</span>` : ""}`;
   }
 
   // ---------- SPX day map (08:00 estimated price action; milly/forecast/daymap.py) ----------
