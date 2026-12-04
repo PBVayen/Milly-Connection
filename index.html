@@ -226,6 +226,10 @@ body.has-full { overflow: hidden; }
 .tfs button { background: transparent; color: var(--muted); border: 0; padding: 4px 12px; font: 600 12px var(--mono); cursor: pointer; }
 .tfs button + button { border-left: 1px solid var(--line); }
 .tfs button.on { background: var(--accent); color: #05060b; }
+.dmt { display: inline-flex; border: 1px solid var(--line2); border-radius: 9px; overflow: hidden; vertical-align: middle; }
+.dmt button { background: transparent; color: var(--muted); border: 0; padding: 4px 11px; font: 600 12px var(--mono); cursor: pointer; }
+.dmt button + button { border-left: 1px solid var(--line); }
+.dmt button.on { background: #ffa94d; color: #05060b; }
 
 /* brain: GEX layer */
 .brainpanel { padding: 14px 16px; margin-bottom: 12px; }
@@ -1227,7 +1231,12 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     // Main line: the 10:00 redraw (hybrid) once it exists, else a 09:35 redraw promoted on a big pre-open move, else the
     // 08:00 map. From the main redraw's time on, the 08:00 line fades.
     const r10 = dm.redraw, r935 = dm.redraw935;
-    const mainRd = r10 && r10.main ? r10 : (r935 && r935.main ? r935 : null);
+    // From 10:00 the page has three main lines to pick from (milly/forecast/daymap_modes.py): the 10:00 line held all day,
+    // a redraw every 15 minutes (default) or every 5 minutes, all with the adaptive band. The pick is remembered per browser.
+    const modes = dm.modes || {};
+    let dmMode = "m15"; try { const v = localStorage.getItem("milly-dmmode"); if (["m10", "m15", "m5"].includes(v)) dmMode = v; } catch (e) { }
+    const modeRd = modes[dmMode] || modes.m15 || modes.m5 || modes.m10 || null;
+    const mainRd = modeRd || (r10 && r10.main ? r10 : (r935 && r935.main ? r935 : null));
     // Stale check: once the last 3 SPX minutes all sit outside a line's 80% band, that line's levels no longer apply
     // today, so it is drawn grey with a warning (it comes back if price returns inside the band).
     const spx = ((d.markets || {}).SPX || {}).bars || [];
@@ -1240,7 +1249,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
       if (!s || outside(B, today[n - 2]) !== s || outside(B, today[n - 3]) !== s) return null;
       let i = n - 1; while (i > 0 && outside(B, today[i - 1]) === s) i--; return { t: today[i][0], side: s, by: s > 0 ? today[n - 1][4] - bandAt(B, today[n - 1][0])[1] : bandAt(B, today[n - 1][0])[0] - today[n - 1][4] }; };
     const GREY = "rgba(150,152,170,.6)";
-    const tm = mainRd ? mainRd.points[0][0] : null;
+    const tm = mainRd ? (modeRd ? (modes.m10 || r10 || modeRd).points[0][0] : mainRd.points[0][0]) : null;
     const pts = dm.points.filter((p, i, a) => i === 0 || p[0] > a[i - 1][0]);
     const at = t => { for (let i = 1; i < pts.length; i++) if (pts[i][0] >= t) { const [a, b] = [pts[i - 1], pts[i]]; return a[1] + (b[1] - a[1]) * (t - a[0]) / ((b[0] - a[0]) || 1); } return pts[pts.length - 1][1]; };
     const head = tm == null ? pts : pts.filter(p => p[0] < tm).concat([[tm, at(tm), "x", ""]]);
@@ -1286,7 +1295,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     if (rd) rdStale = staleSince(curvedBand(rd.band, mono(rd.points)));
     const rds = rd ? drawRd(rd, true) : null;
     if (r935 && r935 !== rd) drawRd(r935, false);
-    if (r10 && r10 !== rd) drawRd(r10, false);
+    if (r10 && r10 !== rd && !modeRd) drawRd(r10, false);
     if (today.length) {
       const act = ch.c.addLineSeries({ color: "#f3f9fd", lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "SPX" });
       act.setData(today.map(b => ({ time: b[0], value: b[4] })));
@@ -1342,7 +1351,10 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     }
     requestAnimationFrame(draw);
     const extremes = dm.points.filter(p => p[2] === "H" || p[2] === "L").map(p => `<b>${p[3]}</b> ~${fmt(p[1])} around ${hm(p[0])}`).join(" → ");
-    $("dhead").innerHTML = `<span><b>SPX day map</b> · ${esc(dm.day)} · drawn ${esc(dm.made)} ET</span><span class="muted">8:00 ~${fmt(dm.p800)} · gap ${dm.gap_pct > 0 ? "+" : ""}${dm.gap_pct.toFixed(2)}% · VIX ${dm.vix.toFixed(1)}${rd && rd.main ? ` · main line: ${esc(rdLabel(rd).replace(" (main)", ""))}` : ""}</span>`;
+    const MODES = [["m10", "10:00"], ["m15", "15m"], ["m5", "5m"]];
+    const tabs = `<span class="dmt" title="Main line from 10:00: the 10:00 line held all day, or redrawn every 15 / 5 minutes">${MODES.map(([k, t]) => `<button data-dm="${k}" class="${dmMode === k ? "on" : ""}">${t}</button>`).join("")}</span>`;
+    $("dhead").innerHTML = `<span><b>SPX day map</b> · ${esc(dm.day)} · drawn ${esc(dm.made)} ET ${tabs}</span><span class="muted">8:00 ~${fmt(dm.p800)} · gap ${dm.gap_pct > 0 ? "+" : ""}${dm.gap_pct.toFixed(2)}% · VIX ${dm.vix.toFixed(1)}${rd && rd.main ? ` · main line: ${esc(rdLabel(rd).replace(" (main)", ""))}` : ""}</span>`;
+    $("dhead").querySelectorAll(".dmt button").forEach(b => b.onclick = () => { try { localStorage.setItem("milly-dmmode", b.dataset.dm); } catch (err) { } renderAll(false); });
     const gl = g ? `<div>Dealer gamma <b>${esc(g.regime || "")}</b>${g.total_text ? ` (${esc(g.total_text)})` : ""}: ${g.regime === "negative" ? "trend day, moves can extend" : g.regime === "positive" ? "range day, expect pinning" : "on the flip, could go either way"}${g.flip ? ` · flip ${fmt(g.flip)}` : ""}${g.call_wall ? ` · call wall ${fmt(g.call_wall)}` : ""}${g.put_wall ? ` · put wall ${fmt(g.put_wall)}` : ""}</div>` : "";
     const stw = rd ? rdStale : mapStale;
     const staleDiv = stw ? `<div style="color:#ffcf6b"><b>⚠ SPX left the ${esc(rd ? rdLabel(rd).replace(" (main)", "") : "08:00 map")} 80% band at ${hm(stw.t)}</b> (now ~${fmt(Math.abs(stw.by))} pts ${stw.side > 0 ? "above" : "below"} it), so that line's high / low / close levels no longer apply today and it is greyed out. Use the level lines, gap fill and gamma walls / flip instead. It turns orange again if price comes back inside the band.</div>` : "";
@@ -1351,14 +1363,15 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
       <div>Path: ${extremes} · close ~${fmt(dm.close)}</div>
       ${dm.timing ? `<div>Typical timing: <b>low ~${esc(dm.timing.low)}, high ~${esc(dm.timing.high)}</b>. Low-first happens on ${dm.timing.low_first_pct}% of days, a coin flip, so the faint line is the mirror day (high first).</div>` : `<div>Similar mornings put the <b>${dm.low_first ? "low first, then the high" : "high first, then the low"}</b> (${dm.order_pct}% of ${dm.analogs})</div>`}
       ${rd ? `<div style="color:#ffa94d"><b>${esc(rdLabel(rd))}</b> from the live price: ${rd.points.filter(p => p[2] === "H" || p[2] === "L").map(p => `${p[3]} ~${fmt(p[1])} around ${hm(p[0])}`).join(" → ")}${rd.main ? `. From ${hm(tm)} this is the main estimate and the 08:00 line fades.` : ""}</div>` : ""}
-      ${r10 && r10.main ? `<div>The 10:00 redraw keeps the 08:00 map's low / high times and re-sizes the rest of the day from the 10:00 price (tested 2021-26: rest-of-day high about a fifth closer and low about a third closer than the 08:00 line).</div>` : ""}
+      ${modeRd ? `<div>Main line: <b>${({ m10: "10:00 line held all day", m15: "redrawn every 15 minutes", m5: "redrawn every 5 minutes" })[Object.keys(modes).find(x => modes[x] === modeRd)]}</b>${modes[dmMode] ? "" : " (your pick isn't drawn yet)"}, with an adaptive band (wider when today is busier than usual: ${modeRd.rv_ratio}× typical at ${esc(modeRd.made)}). Tested 2021-26 against the 10:00 line held all day: rest-of-day high + low miss 38% lower for 15m and 40% lower for 5m; the band held 80%+ of the day on ~79% of days (old line 73%) at about 60% of its width. 15m keeps steady levels, 5m is closest but moves every 5 minutes, 10:00 is the calm-day map.</div>` : ""}
+      ${r10 && r10.main && !modeRd ? `<div>The 10:00 redraw keeps the 08:00 map's low / high times and re-sizes the rest of the day from the 10:00 price (tested 2021-26: rest-of-day high about a fifth closer and low about a third closer than the 08:00 line).</div>` : ""}
       ${r935 ? `<div${r935.main && rd === r935 ? ` style="color:#ffa94d"` : ` class="muted"`}>09:35: SPX was ${r935.dev_sig != null ? `${Math.abs(r935.dev_sig).toFixed(2)} sigma` : "near"} from the 08:00 line. ${r935.main ? (rd === r935 ? "Over 0.5 sigma (a big pre-open move, about 1 day in 20), so the 09:35 redraw is the main estimate until 10:00." : "It was the main line until the 10:00 redraw took over; now the dashed reference.") : "Under 0.5 sigma, so the 09:35 redraw is only the dashed reference and the 08:00 line stays main."}</div>` : ""}
       <div>Typical range today ~${fmt(dm.range_pts)} pts${dm.range_model ? ` (range model from the last 5 days' ranges, overnight range, gap and VIX; similar mornings alone said ~${fmt(dm.range_model.range_pts_v2)})` : ""} · next hour ±${dm.hour_pts.join(" / ")} pts (1h / 2h / 3h)</div>
       <div><b>What this map is:</b> levels, range and timing: where the day's high and low zones are likely to sit, how wide the day should be, and roughly when. <b>It is not a direction call.</b> Nothing known at 08:00 or 10:00 beat "always up" (~53%) on which way SPX closes in out-of-sample tests, so read the line for where and when, not for which way.</div>
       <div>Gap fill ${fmt(dm.gap_fill)}: ${dm.gap_fill_rate}% of similar days filled it</div>
       ${gl}
       ${dm.note && !/direction call/.test(dm.note) ? `<div class="muted">${esc(dm.note)}</div>` : ""}</div>`;
-    const refs = [r935, r10].filter(r => r && r !== rd);
+    const refs = [r935, modeRd ? null : r10].filter(r => r && r !== rd);
     $("dlegend").innerHTML = `<span style="color:#ff4d5e">━ ${tm == null ? "estimated path" : `08:00 map (faded after ${hm(tm)})`}</span><span style="color:#f3f9fd">━ SPX live</span><span style="color:#8c96ff">▒ expected range (80%)</span><span style="color:#f5c451">┄ gap fill</span><span style="color:rgba(255,77,94,.6)">┈ mirror day</span>` + (rd ? `<span style="color:#ffa94d">━ ${esc(rdLabel(rd))}</span>` : "") + refs.map(r => `<span style="color:rgba(255,169,77,.75)">┄ ${esc(r.made)} redraw (reference)</span>`).join("") + ((dm.levels || []).length ? `<span style="color:#bfe7f8">━ levels (% of days revisited)</span>` : "") +
       (g ? `<span style="color:#9b6dff">┄ gamma flip</span><span style="color:#2ecc8f">● call gamma</span><span style="color:#9b6dff">● put gamma</span>` : "");
   }
