@@ -1399,19 +1399,26 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     // first 30 min >= 25 or |gap| >= 0.25%; else green. Stats = rest-of-day high AND low within 10 / 20 pts, checks 10:00-15:30.
     const o30b = today.filter(b => b[0] < t0 + 1800), o30done = today.some(b => b[0] >= t0 + 1800);
     const o30 = o30b.length ? (Math.max(...o30b.map(b => b[2])) - Math.min(...o30b.map(b => b[3]))) * 6000 / (o30b[0][4] || 6000) : null;
+    // v2 (7 Dec 2026, lab strat35, picked 2021-23 / confirmed 2024-26): + FOMC statement day -> red (dots both within 10
+    // on only 16-19% of checks, miss ~22 pts, both halves), + realized vol by 10:00 >= 1.2x typical -> yellow. CPI and
+    // jobs-report days showed no effect (08:30 news is already in the open). FOMC statement days from federalreserve.gov.
+    const FOMC_DAYS = ["2026-12-09", "2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09", "2027-07-28", "2027-09-15", "2027-10-27", "2027-11-17"];
+    const isFomc = FOMC_DAYS.includes(dm.day), rv10 = (dm.modes && dm.modes.m10 && dm.modes.m10.rv_ratio) || null;
     const gapA = Math.abs(dm.gap_pct || 0), vx = dm.vix || 0;
     const why = [], tierOf = () => {
+      if (isFomc) why.push("FOMC statement 14:00");
       if (gapA >= 0.5) why.push(`gap ${dm.gap_pct.toFixed(2)}%`); if (vx >= 25) why.push(`VIX ${vx.toFixed(1)}`);
       if (o30 != null && o30 >= 40) why.push(`first 30 min ${Math.round(o30)} pts`);
       if (why.length) return "red";
       if (vx >= 20) why.push(`VIX ${vx.toFixed(1)}`); if (o30 != null && o30 >= 25) why.push(`first 30 min ${Math.round(o30)} pts`);
       if (gapA >= 0.25) why.push(`gap ${dm.gap_pct.toFixed(2)}%`);
+      if (rv10 != null && rv10 >= 1.2) why.push(`choppy open, ${rv10.toFixed(1)}x usual movement by 10:00`);
       return why.length ? "yellow" : "green"; };
     const tier = tierOf();
-    const TIERS = { green: ["#2ecc8f", "🟢 Normal day", "high &amp; low dots both within 10 pts on 57% of checks (within 20: 85%), avg miss ~9 pts. Trust the dots."],
-      yellow: ["#f5c451", "🟡 Busy day", "dots both within 10 pts on 46% of checks (within 20: 75%), avg miss ~11 pts. Treat the dots as rough zones."],
-      red: ["#ff4d5e", "🔴 Big day", "dots both within 10 pts on only 30% of checks (within 20: 62%), avg miss ~17 pts. Price usually runs further one way than drawn: use the band edges and levels, not the dots."] };
-    const badge = `<div style="border-left:3px solid ${TIERS[tier][0]};padding-left:8px"><b style="color:${TIERS[tier][0]}">${TIERS[tier][1]}</b>${why.length ? ` (${esc(why.join(", "))})` : ""}: ${TIERS[tier][2]}${o30done ? "" : " <span class=\"muted\">(first 30 min still forming; may change at 10:00)</span>"} <span class="muted">Tested 2024-26; the dots get closer as the day goes on.</span></div>`;
+    const TIERS = { green: ["#2ecc8f", "🟢 Normal day", "high &amp; low dots both within 10 pts on 61% of checks (within 20: 87%), avg miss ~8 pts. Trust the dots."],
+      yellow: ["#f5c451", "🟡 Busy day", "dots both within 10 pts on 47% of checks (within 20: 77%), avg miss ~11 pts. Treat the dots as rough zones."],
+      red: ["#ff4d5e", isFomc ? "🔴 FOMC day" : "🔴 Big day", isFomc ? "on FOMC days the dots were both within 10 pts on only ~17% of checks (miss ~22 pts): the 14:00 statement moves price more than any morning map can see. Use the band edges and levels, not the dots; it improves only after ~15:00." : "dots both within 10 pts on only 32% of checks (within 20: 60%), avg miss ~17 pts. Price usually runs further one way than drawn: use the band edges and levels, not the dots."] };
+    const badge = `<div style="border-left:3px solid ${TIERS[tier][0]};padding-left:8px"><b style="color:${TIERS[tier][0]}">${TIERS[tier][1]}</b>${why.length ? ` (${esc(why.join(", "))})` : ""}: ${TIERS[tier][2]}${o30done ? "" : " <span class=\"muted\">(first 30 min still forming; may change at 10:00)</span>"} <span class="muted">Picked on 2021-23, tested 2024-26; the dots get closer as the day goes on. For scale: a no-reading guess (price now ± the usual remaining move for this VIX and time) hits ~40%, the 15m / 5m line ~43%.</span></div>`;
     $("dinfo").innerHTML = `<div class="dmgrid">
       ${badge}
       ${staleDiv}
