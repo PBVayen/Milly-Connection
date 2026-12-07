@@ -1198,7 +1198,29 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     const strip = (t.hours || []).map(([h, a, b]) => `<div class="nmh" title="${esc(h)}: night high ${a}% · night low ${b}%"><div class="nmb"><i style="height:${Math.round(100 * a / mx)}%;background:#2ecc8f"></i><i style="height:${Math.round(100 * b / mx)}%;background:#ff4d5e"></i></div><span>${esc(h.slice(0, 2))}</span></div>`).join("");
     const extremes = pts.filter(p => p[2] === "H" || p[2] === "L").map(p => `<b>${p[3]}</b> ~${fmt(p[1])} around ${hm(p[0])}`).join(" → ");
     const ev = nm.event;
+    // Night-type badge (7 Dec 2026, milly-private lab/night16_upgrades/night_badge_lab.py, live 15m redraw replayed on
+    // 2011-26, judged 2019-26): red = VIX >= 25 or first hour (20-21h) range >= 25 pts or day range >= 1.4x typical
+    // (pts at SPX 6,000, scaled); yellow = VIX >= 20 or first hour >= 15 or day range >= 1.0x; else green.
+    const nLv = (nm.levels || []).reduce((o, l) => (o[l[1]] = l[0], o), {});
+    const nSig = (nm.vix || 0) / Math.sqrt(252);
+    const dayRngS = nLv["day high"] != null && nLv["day low"] != null && nm.spx_close && nSig ? (nLv["day high"] - nLv["day low"]) / nm.spx_close * 100 / nSig : null;
+    const t20 = nm.path[0][0], hr1Pts = mono(nm.actual || []).filter(a => a[0] <= t20 + 3600).map(a => a[1]).concat([nm.anchor]);
+    const hr1Done = (nm.actual || []).some(a => a[0] >= t20 + 3600);
+    const hr1 = hr1Pts.length > 1 ? (Math.max(...hr1Pts) - Math.min(...hr1Pts)) * 6000 / nm.anchor : null;
+    const nWhy = [], nTier = (() => {
+      const vx = nm.vix || 0;
+      if (vx >= 25) nWhy.push(`VIX ${vx.toFixed(1)}`); if (hr1 != null && hr1 >= 25) nWhy.push(`first hour ${Math.round(hr1)} pts`);
+      if (dayRngS != null && dayRngS >= 1.4) nWhy.push(`day range ${dayRngS.toFixed(1)}x typical`);
+      if (nWhy.length) return "red";
+      if (vx >= 20) nWhy.push(`VIX ${vx.toFixed(1)}`); if (hr1 != null && hr1 >= 15) nWhy.push(`first hour ${Math.round(hr1)} pts`);
+      if (dayRngS != null && dayRngS >= 1.0) nWhy.push(`day range ${dayRngS.toFixed(1)}x typical`);
+      return nWhy.length ? "yellow" : "green"; })();
+    const NT = { green: ["#2ecc8f", "🟢 Calm night", "15m redraw's rest-of-night high &amp; low both within 10 pts on 62% of checks (within 20: 86%), avg miss ~8 pts. Trust the dots."],
+      yellow: ["#f5c451", "🟡 Busy night", "both within 10 pts on 43% of checks (within 20: 75%), avg miss ~11 pts. Treat the dots as rough zones."],
+      red: ["#ff4d5e", "🔴 Wild night", "both within 10 pts on only 23% of checks (within 20: 53%), avg miss ~20 pts. Use the band edges and levels, not the dots."] };
+    const nBadge = `<div style="border-left:3px solid ${NT[nTier][0]};padding-left:8px"><b style="color:${NT[nTier][0]}">${NT[nTier][1]}</b>${nWhy.length ? ` (${esc(nWhy.join(", "))})` : ""}: ${NT[nTier][2]}${hr1Done ? "" : " <span class=\"muted\">(first hour still forming; may change at 21:00)</span>"} <span class="muted">Tested 2019-26 on 16 years of ES; the dots get closer through the night (both within 10: ~32% at 21:00, ~64% by 07:00).</span></div>`;
     $("ninfo").innerHTML = `<div class="dmgrid">
+      ${nBadge}
       ${ev ? `<div style="color:#f5c451"><b>⚠️ ${esc(ev.name)} at 8:30 ${esc(new Date(ev.morning + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }))}:</b> the 8:00 hour set the night's high or low on <b>${ev.rate}%</b> of ${esc(ev.top || ev.name)} nights${ev.rate16 ? ` since 2022 (${ev.rate16}% over 16 years of ES)` : ""}, vs ~${ev.base}% on other nights${ev.base16 ? ` (${ev.base16}%)` : ""}. Expect the night's big move in that hour.</div>` : ""}
       ${rd ? `<div style="color:#ffa94d"><b>${esc(rd.made)} ${rdKind} redraw</b> from SPX ~${fmt(rd.price)} (range so far ${rd.range_so_far} pts, ${rd.ratio}× a typical night by now): rest of the night <b>high ~${fmt(rd.hi[1])} around ${esc(rd.hi_at)}</b>, <b>low ~${fmt(rd.lo[1])} around ${esc(rd.lo_at)}</b>. Redrawn every ${rdKind === "5m" ? "5" : "15"} minutes from 21:00 (ES data runs ~10 min behind); it is the main line and the 20:00 map fades (tested over 16 years: rest-of-night high/low error 10-14% lower than the 20:00 map early in the night, ~27% at 03:00, ~40% by 06:00, and 15-minute redraws a further ~9% lower than hourly ones). Level chances update with it (✓ = already tagged).${rd.v >= 4 ? ` Upgraded 3 Dec 2026${rd.release_band ? " (extra room from 08:30 on this release morning)" : ""}: tested over 16 years, the band now holds 80%+ of the night on ~75% of nights (was ~57%).` : ""}</div>` : ""}
       ${g ? `<div style="color:#f3f9fd"><b>${g.final === false ? `So far tonight (to ${esc(g.as_of || "")})` : "How the night went"}:</b> high ${fmt(g.high)} at ${esc(g.high_at)}, low ${fmt(g.low)} at ${esc(g.low_at)} · range ${g.range_pts} pts (map ~${g.map_range_pts}) · band held ${g.band_held_pct}% of the night${g.tagged && g.tagged.length ? ` · tagged: ${g.tagged.map(esc).join(", ")}` : ""}</div>` : ""}
