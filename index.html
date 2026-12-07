@@ -1372,7 +1372,26 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     const gl = g ? `<div>Dealer gamma <b>${esc(g.regime || "")}</b>${g.total_text ? ` (${esc(g.total_text)})` : ""}: ${g.regime === "negative" ? "trend day, moves can extend" : g.regime === "positive" ? "range day, expect pinning" : "on the flip, could go either way"}${g.flip ? ` · flip ${fmt(g.flip)}` : ""}${g.call_wall ? ` · call wall ${fmt(g.call_wall)}` : ""}${g.put_wall ? ` · put wall ${fmt(g.put_wall)}` : ""}</div>` : "";
     const stw = rd ? rdStale : mapStale;
     const staleDiv = stw ? `<div style="color:#ffcf6b"><b>⚠ SPX left the ${esc(rd ? rdLabel(rd).replace(" (main)", "") : "08:00 map")} 80% band at ${hm(stw.t)}</b> (now ~${fmt(Math.abs(stw.by))} pts ${stw.side > 0 ? "above" : "below"} it), so that line's high / low / close levels no longer apply today and it is greyed out. Use the level lines, gap fill and gamma walls / flip instead. It turns orange again if price comes back inside the band.</div>` : "";
+    // Day-type badge (7 Dec 2026, lab strat33, 2024-26 out of sample): how far to trust the high / low dots today.
+    // red: |gap| >= 0.5% or VIX >= 25 or first-30-min range >= 40 pts (at SPX 6,000, scaled); yellow: VIX >= 20 or
+    // first 30 min >= 25 or |gap| >= 0.25%; else green. Stats = rest-of-day high AND low within 10 / 20 pts, checks 10:00-15:30.
+    const o30b = today.filter(b => b[0] < t0 + 1800), o30done = today.some(b => b[0] >= t0 + 1800);
+    const o30 = o30b.length ? (Math.max(...o30b.map(b => b[2])) - Math.min(...o30b.map(b => b[3]))) * 6000 / (o30b[0][4] || 6000) : null;
+    const gapA = Math.abs(dm.gap_pct || 0), vx = dm.vix || 0;
+    const why = [], tierOf = () => {
+      if (gapA >= 0.5) why.push(`gap ${dm.gap_pct.toFixed(2)}%`); if (vx >= 25) why.push(`VIX ${vx.toFixed(1)}`);
+      if (o30 != null && o30 >= 40) why.push(`first 30 min ${Math.round(o30)} pts`);
+      if (why.length) return "red";
+      if (vx >= 20) why.push(`VIX ${vx.toFixed(1)}`); if (o30 != null && o30 >= 25) why.push(`first 30 min ${Math.round(o30)} pts`);
+      if (gapA >= 0.25) why.push(`gap ${dm.gap_pct.toFixed(2)}%`);
+      return why.length ? "yellow" : "green"; };
+    const tier = tierOf();
+    const TIERS = { green: ["#2ecc8f", "🟢 Normal day", "high &amp; low dots both within 10 pts on 57% of checks (within 20: 85%), avg miss ~9 pts. Trust the dots."],
+      yellow: ["#f5c451", "🟡 Busy day", "dots both within 10 pts on 46% of checks (within 20: 75%), avg miss ~11 pts. Treat the dots as rough zones."],
+      red: ["#ff4d5e", "🔴 Big day", "dots both within 10 pts on only 30% of checks (within 20: 62%), avg miss ~17 pts. Price usually runs further one way than drawn: use the band edges and levels, not the dots."] };
+    const badge = `<div style="border-left:3px solid ${TIERS[tier][0]};padding-left:8px"><b style="color:${TIERS[tier][0]}">${TIERS[tier][1]}</b>${why.length ? ` (${esc(why.join(", "))})` : ""}: ${TIERS[tier][2]}${o30done ? "" : " <span class=\"muted\">(first 30 min still forming; may change at 10:00)</span>"} <span class="muted">Tested 2024-26; the dots get closer as the day goes on.</span></div>`;
     $("dinfo").innerHTML = `<div class="dmgrid">
+      ${badge}
       ${staleDiv}
       <div>Path: ${extremes} · close ~${fmt(dm.close)}</div>
       ${dm.timing ? `<div>Typical timing: <b>low ~${esc(dm.timing.low)}, high ~${esc(dm.timing.high)}</b>. Low-first happens on ${dm.timing.low_first_pct}% of days, a coin flip, so the faint line is the mirror day (high first).</div>` : `<div>Similar mornings put the <b>${dm.low_first ? "low first, then the high" : "high first, then the low"}</b> (${dm.order_pct}% of ${dm.analogs})</div>`}
