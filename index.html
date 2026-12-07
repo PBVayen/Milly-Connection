@@ -1140,14 +1140,21 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
       const act = ch.c.addLineSeries({ color: "#f3f9fd", lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "ES in SPX terms" });
       act.setData(mono(nm.actual).map(a => ({ time: a[0], value: a[1] }))); ch.series.push(act);
     }
-    let rds = null;
+    let rds = null, rwv = [];
     if (rd) {
       rds = ch.c.addLineSeries({ color: "#ffa94d", lineWidth: 3, ...own, title: `${rd.made} ${rdKind} redraw` });
-      rds.setData(rd.line.map(p => ({ time: p[0], value: p[1] })));
       const mk = ch.c.addLineSeries({ color: "rgba(0,0,0,0)", lineWidth: 1, lineVisible: false, ...own });
       // both rest extremes can share an hour: nudge the second one a minute so the chart keeps both markers
       const ex = [[rd.hi[0], rd.hi[1], "H"], [rd.lo[0], rd.lo[1], "L"]].sort((a, b) => a[0] - b[0]);
       if (ex[1][0] <= ex[0][0]) ex[1][0] = ex[0][0] + 60;
+      // 6 Dec 2026: curve through the rest extremes in time order like the day map (was a flat line at the price);
+      // it starts and ends at the redraw price, so the end side is not a direction call
+      const r0 = rd.line[0], r1 = rd.line[rd.line.length - 1];
+      rwv = wave(mono([[r0[0], rd.price], ...ex.filter(p => p[0] > r0[0] && p[0] < r1[0]).map(p => [p[0], p[1]]), [r1[0], rd.price]]));
+      rds.setData(rwv);
+      const rb = rd.band, rHalf = t => { for (let i = 1; i < rb.length; i++) if (rb[i][0] >= t) { const u = (t - rb[i - 1][0]) / ((rb[i][0] - rb[i - 1][0]) || 1);
+        return ((rb[i - 1][2] - rb[i - 1][1]) * (1 - u) + (rb[i][2] - rb[i][1]) * u) / 2; } return (rb[rb.length - 1][2] - rb[rb.length - 1][1]) / 2; };
+      rwv = rwv.map(p => { const h = rHalf(p.time); return [p.time, p.value - h, p.value + h]; });
       mk.setData(ex.map(p => ({ time: p[0], value: p[1] })));
       mk.setMarkers(ex.map(p => ({ time: p[0], position: p[2] === "H" ? "aboveBar" : "belowBar", shape: "circle", size: 1, color: "#ffa94d", text: `rest ${p[2] === "H" ? "HIGH" : "LOW"} ~${fmt(p[1])} ${hm(p[0])}` })));
       ch.series.push(rds, mk);
@@ -1168,7 +1175,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
       if (up.length > 1) { x.beginPath(); up.forEach(([X, Y], i) => i ? x.lineTo(X, Y) : x.moveTo(X, Y)); dn.reverse().forEach(([X, Y]) => x.lineTo(X, Y)); x.closePath(); x.fillStyle = rd ? "rgba(110,120,230,.07)" : "rgba(110,120,230,.16)"; x.fill(); }
       if (rd && rds) {
         const u = [], w = [];
-        rd.band.forEach(b => { const X = ts.timeToCoordinate(b[0]), y1 = rds.priceToCoordinate(b[2]), y0 = rds.priceToCoordinate(b[1]); if (X != null && y1 != null && y0 != null) { u.push([X, y1]); w.push([X, y0]); } });
+        rwv.forEach(b => { const X = ts.timeToCoordinate(b[0]), y1 = rds.priceToCoordinate(b[2]), y0 = rds.priceToCoordinate(b[1]); if (X != null && y1 != null && y0 != null) { u.push([X, y1]); w.push([X, y0]); } });
         if (u.length > 1) { x.beginPath(); u.forEach(([X, Y], i) => i ? x.lineTo(X, Y) : x.moveTo(X, Y)); w.reverse().forEach(([X, Y]) => x.lineTo(X, Y)); x.closePath(); x.fillStyle = "rgba(255,169,77,.13)"; x.fill(); }
       }
       x.restore();
