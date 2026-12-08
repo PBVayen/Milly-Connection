@@ -1270,7 +1270,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     const r10 = dm.redraw, r935 = dm.redraw935;
     // From 10:00 the page has three main lines to pick from (10:00 / 15m / 5m); the pick is remembered per browser.
     const modes = dm.modes || {};
-    let dmMode = "m15"; try { const v = localStorage.getItem("milly-dmmode"); if (["m15", "m5"].includes(v)) dmMode = v; } catch (e) { }   // 10:00 tab dropped 7 Dec 2026 (loses to the benchmark from 11:00, lab strat36/39); Base tab (08:00 map held all day) added 7 Dec 2026 like the night map's
+    let dmMode = "m5"; try { const v = localStorage.getItem("milly-dmmode2"); if (["m15", "m5"].includes(v)) dmMode = v; } catch (e) { }   // 5m default from 8 Dec 2026 (best by hour, lab strat48); new key so everyone starts on 5m   // 10:00 tab dropped 7 Dec 2026 (loses to the benchmark from 11:00, lab strat36/39); Base tab (08:00 map held all day) added 7 Dec 2026 like the night map's
     const isBase = dmMode === "base";
     const modeRd = isBase ? null : (modes[dmMode] || modes.m15 || modes.m5 || modes.m10 || null);
     const mainRd = isBase ? null : (modeRd || (r10 && r10.main ? r10 : (r935 && r935.main ? r935 : null)));
@@ -1391,7 +1391,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     const MODES = [["m15", "15m"], ["m5", "5m"]];   // Base tab removed 7 Dec 2026 (user)
     const tabs = `<span class="dmt" title="Main line from 10:00: redrawn every 15 or every 5 minutes">${MODES.map(([k, t]) => `<button data-dm="${k}" class="${dmMode === k ? "on" : ""}">${t}</button>`).join("")}</span>`;
     $("dhead").innerHTML = `<span><b>SPX day map</b> · ${esc(dm.day)} · drawn ${esc(dm.made)} ET ${tabs}</span><span class="muted">8:00 ~${fmt(dm.p800)} · gap ${dm.gap_pct > 0 ? "+" : ""}${dm.gap_pct.toFixed(2)}% · VIX ${dm.vix.toFixed(1)}${rd && rd.main ? ` · main line: ${esc(rdLabel(rd).replace(" (main)", ""))}` : ""}</span>`;
-    $("dhead").querySelectorAll(".dmt button").forEach(b => b.onclick = () => { try { localStorage.setItem("milly-dmmode", b.dataset.dm); } catch (err) { } renderAll(false); });
+    $("dhead").querySelectorAll(".dmt button").forEach(b => b.onclick = () => { try { localStorage.setItem("milly-dmmode2", b.dataset.dm); } catch (err) { } renderAll(false); });
     const gl = g ? `<div>Dealer gamma <b>${esc(g.regime || "")}</b>${g.total_text ? ` (${esc(g.total_text)})` : ""}: ${g.regime === "negative" ? "trend day, moves can extend" : g.regime === "positive" ? "range day, expect pinning" : "on the flip, could go either way"}${g.flip ? ` · flip ${fmt(g.flip)}` : ""}${g.call_wall ? ` · call wall ${fmt(g.call_wall)}` : ""}${g.put_wall ? ` · put wall ${fmt(g.put_wall)}` : ""}</div>` : "";
     const stw = rd ? rdStale : mapStale;
     const staleDiv = stw ? `<div style="color:#ffcf6b"><b>⚠ SPX left the ${esc(rd ? rdLabel(rd).replace(" (main)", "") : "08:00 map")} band at ${hm(stw.t)}</b> (now ~${fmt(Math.abs(stw.by))} pts ${stw.side > 0 ? "above" : "below"} it), so that line's high / low / close levels no longer apply today and it is greyed out. Use the level lines, gap fill and gamma walls / flip instead. It turns orange again if price comes back inside the band.</div>` : "";
@@ -1437,6 +1437,9 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     // same distance from the low / high so far, VIX-scaled). Walk-forward 2024-26 it came true at the rate it says.
     const li = dm.modes && dm.modes.m5 && dm.modes.m5.lowin;
     const liWord = p => p >= 0.9 ? "very likely" : p >= 0.7 ? "likely" : p >= 0.4 ? "a coin flip" : p >= 0.2 ? "unlikely" : "very unlikely";
+    const bm = dm.modes && dm.modes.m5 && dm.modes.m5.bigmove;
+    const bmWord = p => p >= .6 ? "big move likely" : p >= .35 ? "decent chance" : p >= .15 ? "normal" : "quiet";
+    const bigDiv = (bm !== undefined && bm !== null) ? `<div><b>Big move in the next 30 min?</b> (at ${esc(dm.modes.m5.made)}) <b>${Math.round(bm * 100)}%</b> chance SPX moves 15+ pts either way (${bmWord(bm)}). <span class="muted">It does NOT say which way: big moves split about 50/50 pump vs dump. From the last 30 min's swing, VIX and time of day, refit on the last 500 days. Tested 2024-26: said 1-2% → 1% happened, ~10% → 8%, ~38% → 35%, ~64% → 59%.</span></div>` : "";
     const lowinDiv = li ? `<div><b>Is the low / high already in?</b> (at ${esc(dm.modes.m5.made)}) Low so far ${fmt(li.lo)}: <b>${Math.round(li.p_lo * 100)}%</b> chance it holds to the close (${liWord(li.p_lo)}) · High so far ${fmt(li.hi)}: <b>${Math.round(li.p_hi * 100)}%</b> (${liWord(li.p_hi)}). <span class="muted">From the 200 past days in the same spot (same time, same distance from the low / high, scaled to VIX). Tested 2024-26 on 5-min closes: when it said 80-90% it happened 89% of the time, 10-20% → 14%; 90%+ held 96-98%.</span></div>` : "";
     const boxDiv = bx && bx.h30 ? `<div><b>Short term</b> (from ${esc(dm.modes.m5.made)}): ${[["h30", 30, "next 30 min"], ["h60", 60, "next hour"]].filter(([k, m], i) => bx[k] && (i === 0 || bx[k].mins > bx.h30.mins)).map(([k, m, t]) => `${bx[k].mins < m ? `to the close (${bx[k].mins} min)` : t}: likely high ~${fmt(bx[k].mid[1])}, low ~${fmt(bx[k].mid[0])} · 80% box <b>${fmt(bx[k].p80[0])}-${fmt(bx[k].p80[1])}</b>`).join(" · ")}. <span class="muted">Use this, not the line, for the next half hour or hour: tested 2025-26, its high / low land within 3 pts (30 min) on 28% and within 5 pts (1 h) on 36%, the line's on 13% / 21%.</span></div>` : "";
     $("dinfo").innerHTML = `<div class="dmgrid">
@@ -1444,6 +1447,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
       ${staleDiv}
       ${boxDiv}
       ${lowinDiv}
+      ${bigDiv}
       <div>Path: ${extremes} · close ~${fmt(dm.close)}</div>
       ${dm.timing ? `<div>Typical timing: <b>low ~${esc(dm.timing.low)}, high ~${esc(dm.timing.high)}</b>. Low-first happens on ${dm.timing.low_first_pct}% of days, a coin flip, so the faint line is the mirror day (high first).</div>` : `<div>Similar mornings put the <b>${dm.low_first ? "low first, then the high" : "high first, then the low"}</b> (${dm.order_pct}% of ${dm.analogs})</div>`}
       ${rd ? `<div style="color:#ffa94d"><b>${esc(rdLabel(rd))}</b> from the live price: ${rd.points.filter(p => p[2] === "H" || p[2] === "L").map(p => `${p[3]} ~${fmt(p[1])} likely ${hm(Math.max(rd.points[0][0], p[0] - 5400))}-${hm(Math.min(t1, p[0] + 5400))} (~${p[2] === "H" ? 65 : 57}%)`).join(" → ")}${rd.main ? `. From ${hm(tm)} this is the main estimate and the 08:00 line fades.` : ""}</div>` : ""}
