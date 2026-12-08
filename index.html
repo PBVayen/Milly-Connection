@@ -1432,11 +1432,17 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     // today's movement so far. 2025-26: dots both within 3 pts (30m) 28% vs 13% for reading the line; within 5 pts (1h)
     // 36% vs 21%. The 80% box holds both the high and the low ~82% of the time.
     const bx = dm.modes && dm.modes.m5 && dm.modes.m5.box;
+    // "is the low / high already in?" (7 Dec 2026, lab strat42): from the 200 past days in the same spot (same time,
+    // same distance from the low / high so far, VIX-scaled). Walk-forward 2024-26 it came true at the rate it says.
+    const li = dm.modes && dm.modes.m5 && dm.modes.m5.lowin;
+    const liWord = p => p >= 0.9 ? "very likely" : p >= 0.7 ? "likely" : p >= 0.4 ? "a coin flip" : p >= 0.2 ? "unlikely" : "very unlikely";
+    const lowinDiv = li ? `<div><b>Is the low / high already in?</b> (at ${esc(dm.modes.m5.made)}) Low so far ${fmt(li.lo)}: <b>${Math.round(li.p_lo * 100)}%</b> chance it holds to the close (${liWord(li.p_lo)}) · High so far ${fmt(li.hi)}: <b>${Math.round(li.p_hi * 100)}%</b> (${liWord(li.p_hi)}). <span class="muted">From the 200 past days in the same spot (same time, same distance from the low / high, scaled to VIX). Tested 2024-26 on 5-min closes: when it said 80-90% it happened 89% of the time, 10-20% → 14%; 90%+ held 96-98%.</span></div>` : "";
     const boxDiv = bx && bx.h30 ? `<div><b>Short term</b> (from ${esc(dm.modes.m5.made)}): ${[["h30", 30, "next 30 min"], ["h60", 60, "next hour"]].filter(([k, m], i) => bx[k] && (i === 0 || bx[k].mins > bx.h30.mins)).map(([k, m, t]) => `${bx[k].mins < m ? `to the close (${bx[k].mins} min)` : t}: likely high ~${fmt(bx[k].mid[1])}, low ~${fmt(bx[k].mid[0])} · 80% box <b>${fmt(bx[k].p80[0])}-${fmt(bx[k].p80[1])}</b>`).join(" · ")}. <span class="muted">Use this, not the line, for the next half hour or hour: tested 2025-26, its high / low land within 3 pts (30 min) on 28% and within 5 pts (1 h) on 36%, the line's on 13% / 21%.</span></div>` : "";
     $("dinfo").innerHTML = `<div class="dmgrid">
       ${badge}
       ${staleDiv}
       ${boxDiv}
+      ${lowinDiv}
       <div>Path: ${extremes} · close ~${fmt(dm.close)}</div>
       ${dm.timing ? `<div>Typical timing: <b>low ~${esc(dm.timing.low)}, high ~${esc(dm.timing.high)}</b>. Low-first happens on ${dm.timing.low_first_pct}% of days, a coin flip, so the faint line is the mirror day (high first).</div>` : `<div>Similar mornings put the <b>${dm.low_first ? "low first, then the high" : "high first, then the low"}</b> (${dm.order_pct}% of ${dm.analogs})</div>`}
       ${rd ? `<div style="color:#ffa94d"><b>${esc(rdLabel(rd))}</b> from the live price: ${rd.points.filter(p => p[2] === "H" || p[2] === "L").map(p => `${p[3]} ~${fmt(p[1])} likely ${hm(Math.max(rd.points[0][0], p[0] - 5400))}-${hm(Math.min(t1, p[0] + 5400))} (~${p[2] === "H" ? 65 : 57}%)`).join(" → ")}${rd.main ? `. From ${hm(tm)} this is the main estimate and the 08:00 line fades.` : ""}</div>` : ""}
