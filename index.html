@@ -1418,11 +1418,16 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
       if (rv10 != null && rv10 >= 1.2) why.push(`choppy open, ${rv10.toFixed(1)}x usual movement by 10:00`);
       if (disM != null && disM >= 4.3) why.push(`map and plain benchmark disagree by ${disM.toFixed(1)} pts`);
       return why.length ? "yellow" : "green"; };
-    const tier = tierOf();
-    const TIERS = { green: ["#2ecc8f", "🟢 Normal day", "high &amp; low dots both within 10 pts on 66% of checks. Trust the dots."],
-      yellow: ["#f5c451", "🟡 Busy day", "dots both within 10 pts on 48% of checks. Treat the dots as rough zones."],
-      red: ["#ff4d5e", isFomc ? "🔴 FOMC day" : "🔴 Big day", isFomc ? "on FOMC days the dots were both within 10 pts on only ~17% of checks (miss ~22 pts): the 14:00 statement moves price more than any morning map can see. Use the band edges and levels, not the dots; it improves only after ~15:00." : "dots both within 10 pts on only 32% of checks. Price usually runs further one way than drawn: use the band edges and levels, not the dots."] };
-    const badge = `<div style="border-left:3px solid ${TIERS[tier][0]};padding-left:8px"><b style="color:${TIERS[tier][0]}">${TIERS[tier][1]}</b>${why.length ? ` (${esc(why.join(", "))})` : ""}: ${TIERS[tier][2]}${o30done ? "" : " <span class=\"muted\">(first 30 min still forming; may change at 10:00)</span>"} <span class="muted">Picked on 2021-23, tested 2024-26; the dots get closer as the day goes on. For scale: a no-reading guess (price now ± the usual remaining move for this VIX and time) hits ~40%, the 15m / 5m line ~43%, and about 50% is the most any price-and-volatility map can reach.</span></div>`;
+    // v4 (7 Dec 2026, lab strat40 / strat41, picked 2024 / confirmed 2025-26): dealer gamma (UW SPX open-interest gamma
+    // per 1% move) NEGATIVE at 10:00 -> one step worse for the rest of the day (green -> yellow, yellow -> red). Yellow
+    // checks with negative gamma scored ~32%, the same as red. 2024-26: green 18% at 69%, yellow 40% at 51%, red 42% at 34%.
+    const g10 = dm.modes && dm.modes.gamma10;
+    let tier = tierOf();
+    if (g10 && g10.neg) { why.push("dealer gamma negative at 10:00"); if (tier !== "red") tier = tier === "green" ? "yellow" : "red"; }
+    const TIERS = { green: ["#2ecc8f", "🟢 Normal day", "high &amp; low dots both within 10 pts on 69% of checks. Trust the dots."],
+      yellow: ["#f5c451", "🟡 Busy day", "dots both within 10 pts on 51% of checks. Treat the dots as rough zones."],
+      red: ["#ff4d5e", isFomc ? "🔴 FOMC day" : "🔴 Big day", isFomc ? "on FOMC days the dots were both within 10 pts on only ~17% of checks (miss ~22 pts): the 14:00 statement moves price more than any morning map can see. Use the band edges and levels, not the dots; it improves only after ~15:00." : "dots both within 10 pts on only 34% of checks. Price usually runs further one way than drawn: use the band edges and levels, not the dots."] };
+    const badge = `<div style="border-left:3px solid ${TIERS[tier][0]};padding-left:8px"><b style="color:${TIERS[tier][0]}">${TIERS[tier][1]}</b>${why.length ? ` (${esc(why.join(", "))})` : ""}: ${TIERS[tier][2]}${o30done ? "" : " <span class=\"muted\">(first 30 min and dealer gamma still forming; may change at 10:00)</span>"} <span class="muted">Picked on 2021-23 (gamma rule on 2024), tested 2024-26; dealer gamma read at 10:00 from Unusual Whales; the dots get closer as the day goes on. For scale: a no-reading guess (price now ± the usual remaining move for this VIX and time) hits ~40%, the 15m / 5m line ~43%, and about 50% is the most any price-and-volatility map can reach.</span></div>`;
     // Next 30 min / 1 h box (7 Dec 2026, lab strat36/37): price now ± the usual move for this time of day, sized by VIX and
     // today's movement so far. 2025-26: dots both within 3 pts (30m) 28% vs 13% for reading the line; within 5 pts (1h)
     // 36% vs 21%. The 80% box holds both the high and the low ~82% of the time.
