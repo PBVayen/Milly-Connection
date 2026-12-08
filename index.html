@@ -1343,7 +1343,9 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     pl(dm.gap_fill, `gap fill ${dm.gap_fill_rate}%`, "#f5c451", 2);
     (dm.levels || []).forEach(([price, name, rate]) => pl(price, `${({"overnight high": "ON high", "overnight low": "ON low", "prior-day high": "PDH", "prior-day low": "PDL"})[name] || name} ${rate}%`, "rgba(191,231,248,.55)", 1));
     const g = dm.gamma;
-    if (g) pl(g.flip, "gamma flip", "#9b6dff", 3);
+    // live SPX gamma from the feed (per-strike snapshots through the day); falls back to the 08:00 map's gamma (9 Dec 2026)
+    const gx = (d.gex || {}).SPX, liveFlip = gx && gx.flip;
+    if (liveFlip) pl(liveFlip, "γ flip (live)", "#9b6dff", 3); else if (g) pl(g.flip, "gamma flip 08:00", "#9b6dff", 3);
     ch.c.timeScale().fitContent();
     // band fill and gamma orbs, on a canvas over the chart
     const cv = $("dband"), el = $("dchart");
@@ -1367,7 +1369,30 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
           x.fillStyle = rdStale ? "rgba(150,152,170,.06)" : "rgba(255,169,77,.10)"; x.fill();
         }
       }
-      if (g && g.orbs && g.orbs.length) {
+      // gamma orbs across the day (Hamza-style): one glowing dot per strike per snapshot, gold = positive gamma,
+      // purple = negative, bigger / brighter = more gamma (feed values are -1..1 per strike, relative to the biggest)
+      if (gx && gx.hist && gx.hist.length) {
+        gx.hist.forEach(([t, rows]) => {
+          const X = ts.timeToCoordinate(t); if (X == null) return;
+          rows.forEach(([k, n]) => {
+            const a = Math.abs(n); if (a < 0.2) return;
+            const Y = est.priceToCoordinate(k); if (Y == null) return;
+            const r = 2 + 5 * a, gr = x.createRadialGradient(X, Y, 0, X, Y, r * 2.2);
+            const c = n >= 0 ? "255,214,0" : "155,109,255";
+            gr.addColorStop(0, `rgba(${c},${(0.35 + 0.6 * a).toFixed(2)})`); gr.addColorStop(0.45, `rgba(${c},${(0.18 * a).toFixed(2)})`); gr.addColorStop(1, `rgba(${c},0)`);
+            x.fillStyle = gr; x.beginPath(); x.arc(X, Y, r * 2.2, 0, 2 * Math.PI); x.fill();
+          });
+        });
+      }
+      if (gx && gx.profile && gx.profile.length) {
+        gx.profile.forEach(r => {
+          const a = Math.abs(r[2]); if (a < 0.08) return;
+          const Y = est.priceToCoordinate(r[0]); if (Y == null) return;
+          const rr = 4 + 12 * Math.sqrt(a);
+          x.beginPath(); x.arc(pw - 26, Y, rr, 0, 2 * Math.PI); x.fillStyle = r[2] >= 0 ? "rgba(255,214,0,.5)" : "rgba(155,109,255,.55)"; x.fill();
+          if (a >= 0.3) { x.fillStyle = "#8a92a8"; x.font = "10px JetBrains Mono, monospace"; x.textAlign = "right"; x.fillText(fmt(r[0]), pw - 26 - rr - 4, Y + 3); }
+        });
+      } else if (g && g.orbs && g.orbs.length) {
         const mx = Math.max(...g.orbs.map(o => Math.abs(o[1]))) || 1;
         g.orbs.forEach(([k, v]) => {
           const Y = est.priceToCoordinate(k); if (Y == null) return;
@@ -1461,7 +1486,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
       ${gl}
       ${dm.note && !/direction call/.test(dm.note) ? `<div class="muted">${esc(dm.note)}</div>` : ""}</div>`;
     const refs = isBase ? [] : [r935, modeRd ? null : r10].filter(r => r && r !== rd);
-    $("dlegend").innerHTML = `<span style="color:#ff4d5e">━ ${tm == null ? "estimated path" : `08:00 map (faded after ${hm(tm)})`}</span><span style="color:#f3f9fd">━ SPX live</span><span style="color:#8c96ff">▒ range band (holds ~90% of 5m closes, ~85% on red days)</span><span style="color:#f5c451">┄ gap fill</span><span style="color:rgba(255,77,94,.6)">┈ mirror day</span>` + (rd ? `<span style="color:#ffa94d">━ ${esc(rdLabel(rd))}</span>` : "") + refs.map(r => `<span style="color:rgba(255,169,77,.75)">┄ ${esc(r.made)} redraw (reference)</span>`).join("") + ((dm.levels || []).length ? `<span style="color:#bfe7f8">━ levels (% of days revisited)</span>` : "") +
+    $("dlegend").innerHTML = `<span style="color:#ff4d5e">━ ${tm == null ? "estimated path" : `08:00 map (faded after ${hm(tm)})`}</span><span style="color:#f3f9fd">━ SPX live</span><span style="color:#8c96ff">▒ range band (holds ~90% of 5m closes, ~85% on red days)</span><span style="color:#f5c451">┄ gap fill</span><span style="color:rgba(255,77,94,.6)">┈ mirror day</span><span style="color:#ffd600">● gamma orbs (gold +γ, purple −γ · tested: no bounce edge vs round numbers)</span><span style="color:#9b6dff">┄ γ flip</span>` + (rd ? `<span style="color:#ffa94d">━ ${esc(rdLabel(rd))}</span>` : "") + refs.map(r => `<span style="color:rgba(255,169,77,.75)">┄ ${esc(r.made)} redraw (reference)</span>`).join("") + ((dm.levels || []).length ? `<span style="color:#bfe7f8">━ levels (% of days revisited)</span>` : "") +
       (g ? `<span style="color:#9b6dff">┄ gamma flip</span><span style="color:#2ecc8f">● call gamma</span><span style="color:#9b6dff">● put gamma</span>` : "");
   }
 
