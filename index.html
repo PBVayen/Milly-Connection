@@ -1270,7 +1270,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     const r10 = dm.redraw, r935 = dm.redraw935;
     // From 10:00 the page has three main lines to pick from (10:00 / 15m / 5m); the pick is remembered per browser.
     const modes = dm.modes || {};
-    let dmMode = "m15"; try { const v = localStorage.getItem("milly-dmmode"); if (["base", "m15", "m5"].includes(v)) dmMode = v; } catch (e) { }   // 10:00 tab dropped 7 Dec 2026 (loses to the benchmark from 11:00, lab strat36/39); Base tab (08:00 map held all day) added 7 Dec 2026 like the night map's
+    let dmMode = "m15"; try { const v = localStorage.getItem("milly-dmmode"); if (["m15", "m5"].includes(v)) dmMode = v; } catch (e) { }   // 10:00 tab dropped 7 Dec 2026 (loses to the benchmark from 11:00, lab strat36/39); Base tab (08:00 map held all day) added 7 Dec 2026 like the night map's
     const isBase = dmMode === "base";
     const modeRd = isBase ? null : (modes[dmMode] || modes.m15 || modes.m5 || modes.m10 || null);
     const mainRd = isBase ? null : (modeRd || (r10 && r10.main ? r10 : (r935 && r935.main ? r935 : null)));
@@ -1388,8 +1388,8 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     }
     requestAnimationFrame(draw);
     const extremes = dm.points.filter(p => p[2] === "H" || p[2] === "L").map(p => `<b>${p[3]}</b> ~${fmt(p[1])} around ${hm(p[0])}`).join(" → ");
-    const MODES = [["base", "Base"], ["m15", "15m"], ["m5", "5m"]];
-    const tabs = `<span class="dmt" title="Main line: the 08:00 base map held all day, or redrawn from the live price every 15 / 5 minutes from 10:00">${MODES.map(([k, t]) => `<button data-dm="${k}" class="${dmMode === k ? "on" : ""}">${t}</button>`).join("")}</span>`;
+    const MODES = [["m15", "15m"], ["m5", "5m"]];   // Base tab removed 7 Dec 2026 (user)
+    const tabs = `<span class="dmt" title="Main line from 10:00: redrawn every 15 or every 5 minutes">${MODES.map(([k, t]) => `<button data-dm="${k}" class="${dmMode === k ? "on" : ""}">${t}</button>`).join("")}</span>`;
     $("dhead").innerHTML = `<span><b>SPX day map</b> · ${esc(dm.day)} · drawn ${esc(dm.made)} ET ${tabs}</span><span class="muted">8:00 ~${fmt(dm.p800)} · gap ${dm.gap_pct > 0 ? "+" : ""}${dm.gap_pct.toFixed(2)}% · VIX ${dm.vix.toFixed(1)}${rd && rd.main ? ` · main line: ${esc(rdLabel(rd).replace(" (main)", ""))}` : ""}</span>`;
     $("dhead").querySelectorAll(".dmt button").forEach(b => b.onclick = () => { try { localStorage.setItem("milly-dmmode", b.dataset.dm); } catch (err) { } renderAll(false); });
     const gl = g ? `<div>Dealer gamma <b>${esc(g.regime || "")}</b>${g.total_text ? ` (${esc(g.total_text)})` : ""}: ${g.regime === "negative" ? "trend day, moves can extend" : g.regime === "positive" ? "range day, expect pinning" : "on the flip, could go either way"}${g.flip ? ` · flip ${fmt(g.flip)}` : ""}${g.call_wall ? ` · call wall ${fmt(g.call_wall)}` : ""}${g.put_wall ? ` · put wall ${fmt(g.put_wall)}` : ""}</div>` : "";
