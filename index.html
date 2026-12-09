@@ -1467,9 +1467,12 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     const bigDiv = (bm !== undefined && bm !== null) ? `<div><b>Big move in the next 30 min?</b> (at ${esc(dm.modes.m5.made)}) <b>${Math.round(bm * 100)}%</b> chance SPX moves 15+ pts either way (${bmWord(bm)}). <span class="muted">It does NOT say which way: big moves split about 50/50 pump vs dump. From the last 30 min's swing, VIX and time of day, refit on the last 500 days. Tested 2024-26: said 1-2% → 1% happened, ~10% → 8%, ~38% → 35%, ~64% → 59%.</span></div>` : "";
     const lowinDiv = li ? `<div><b>Is the low / high already in?</b> (at ${esc(dm.modes.m5.made)}) Low so far ${fmt(li.lo)}: <b>${Math.round(li.p_lo * 100)}%</b> chance it holds to the close (${liWord(li.p_lo)}) · High so far ${fmt(li.hi)}: <b>${Math.round(li.p_hi * 100)}%</b> (${liWord(li.p_hi)}). <span class="muted">From the 200 past days in the same spot (same time, same distance from the low / high, scaled to VIX). Tested 2024-26 on 5-min closes: when it said 80-90% it happened 89% of the time, 10-20% → 14%; 90%+ held 96-98%.</span></div>` : "";
     const boxDiv = bx && bx.h30 ? `<div><b>Short term</b> (from ${esc(dm.modes.m5.made)}): ${[["h30", 30, "next 30 min"], ["h60", 60, "next hour"]].filter(([k, m], i) => bx[k] && (i === 0 || bx[k].mins > bx.h30.mins)).map(([k, m, t]) => `${bx[k].mins < m ? `to the close (${bx[k].mins} min)` : t}: likely high ~${fmt(bx[k].mid[1])}, low ~${fmt(bx[k].mid[0])} · 80% box <b>${fmt(bx[k].p80[0])}-${fmt(bx[k].p80[1])}</b>`).join(" · ")}. <span class="muted">Use this, not the line, for the next half hour or hour: tested 2025-26, its high / low land within 3 pts (30 min) on 28% and within 5 pts (1 h) on 36%, the line's on 13% / 21%.</span></div>` : "";
+    // Event-day notes (E30, approved 9 Dec 2026): historical tendencies on FOMC / jobs-report days, text only, kept
+    // apart from the map's estimates (dashed box, no colour of the line / band / badge). Absent on other days.
+    const evDiv = (dm.event_notes || []).length ? `<div style="border:1px dashed #6b7290;border-radius:6px;padding:8px 10px;background:rgba(140,150,180,.06)"><b>📜 ${esc(dm.event_notes[0].label || "Historical tendency, not a forecast")}</b> <span class="muted">(what past event days did; not a prediction for today, not a direction call, and it does not change the line, band or badge)</span>${dm.event_notes.map(e => `<div><b>${esc(e.title)}</b>: ${esc(e.text)}</div>`).join("")}</div>` : "";
     $("dinfo").innerHTML = `<div class="dmgrid">
       ${badge}
-      ${staleDiv}
+      ${staleDiv}${evDiv}
       ${boxDiv}
       ${lowinDiv}
       ${bigDiv}
