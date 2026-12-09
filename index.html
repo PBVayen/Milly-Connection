@@ -462,7 +462,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     throw new Error("could not load data");
   }
 
-  // ---------- passphrase (the data is AES-GCM encrypted by the bot; see seal.py) ----------
+  // ---------- passphrase ----------
   const KEY_STORE = "vcdesk.key";
   const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   const toB64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -934,13 +934,13 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     if (!c || !c.rows || !c.rows.length) {
       const down = ((d.bot || {}).sources || {})["Webull options"] === "down" || ((d.bot || {}).sources || {}).Webull === "down";
       $("chainhead").innerHTML = `<span><b>${esc(state.ticker || "")}</b> options</span>`;
-      $("chain").innerHTML = `<div class="empty">${down ? "Option prices come from Webull, which isn't answering right now." : "No option chain for this ticker yet."}</div>`;
+      $("chain").innerHTML = `<div class="empty">${down ? "The option price feed isn't answering right now." : "No option chain for this ticker yet."}</div>`;
       return;
     }
     const n = (v, dgt = 2) => v == null ? '<span class="dim">–</span>' : Number(v).toFixed(dgt);
     const vol = v => v == null ? '<span class="dim">–</span>' : Number(v).toLocaleString("en-US");
     const exp = new Date(c.expiry + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-    $("chainhead").innerHTML = `<span><b>${esc(state.ticker)}</b> options · ${esc(exp)}${c.expiry === d.day ? " (0DTE)" : ""}</span><span class="muted">spot ${n(c.spot)} · Webull ${esc(c.asof || "")} ET</span>`;
+    $("chainhead").innerHTML = `<span><b>${esc(state.ticker)}</b> options · ${esc(exp)}${c.expiry === d.day ? " (0DTE)" : ""}</span><span class="muted">spot ${n(c.spot)} · as of ${esc(c.asof || "")} ET</span>`;
     const side = (q, itm) => q ? `<td class="num ${itm ? "itm" : ""}">${n(q.bid)}</td><td class="num ${itm ? "itm" : ""}">${n(q.ask)}</td><td class="num ${itm ? "itm" : ""}">${n(q.last)}</td><td class="num ${itm ? "itm" : ""}">${vol(q.vol)}</td><td class="num ${itm ? "itm" : ""}">${n(q.delta, 2)}</td>`
       : `<td class="num dim" colspan="5">–</td>`;
     const sideR = (q, itm) => q ? `<td class="num ${itm ? "itm" : ""}">${n(q.delta, 2)}</td><td class="num ${itm ? "itm" : ""}">${vol(q.vol)}</td><td class="num ${itm ? "itm" : ""}">${n(q.last)}</td><td class="num ${itm ? "itm" : ""}">${n(q.bid)}</td><td class="num ${itm ? "itm" : ""}">${n(q.ask)}</td>`
@@ -1062,7 +1062,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     $("days").querySelectorAll("tbody tr").forEach(tr => tr.style.cursor = "default");
   }
 
-  // ---------- MOC: Cupinator's SPX MOC as Milly posts it in #cup-moc (dashboard/milly_cupmoc.py) ----------
+  // ---------- MOC ----------
   function renderMoc(d) {
     const m = d.moc, label = { watching: "WATCHING", ready: "GETTING READY", fire: "FIRE", miss: "MISS" };
     const box = (on, t) => `<span class="box${on ? " on" : ""}" title="${esc(t)}${on ? " ✓" : ""}"></span>`;
@@ -1096,7 +1096,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
           + `<td class="num ${cls(r.as_traded)}">${pct(r.as_traded, 0)}</td><td class="num ${cls(r.held)}">${pct(r.held, 0)}</td><td class="num">${r.misses}</td></tr>`).join("") + `</tbody></table>`;
   }
 
-  // ---------- SPX night map (overnight GTH 20:00 -> 09:25 ET from ES futures; milly/forecast/nightmap.py) ----------
+  // ---------- SPX night map ----------
   const NMDRAW = {};
   function renderNightmap(d) {
     const nm = d.nightmap, ch = chart("nchart");
@@ -1117,7 +1117,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     const pts = mono(nm.points), endT = nm.path[nm.path.length - 1][0];
     const ext = pts.concat(pts[pts.length - 1][0] < endT ? [[endT, pts[pts.length - 1][1], "x", ""]] : []);
     const wv = wave(ext);
-    // the band keeps its tested half-width (interpolated between the hourly points) but follows the curve
+    // the band follows the curve
     const halfAt = t => { const b = nm.band; for (let i = 1; i < b.length; i++) if (b[i][0] >= t) { const u = (t - b[i - 1][0]) / ((b[i][0] - b[i - 1][0]) || 1);
       return ((b[i - 1][2] - b[i - 1][1]) * (1 - u) + (b[i][2] - b[i][1]) * u) / 2; } return (b[b.length - 1][2] - b[b.length - 1][1]) / 2; };
     const mb = wv.map(p => { const h = halfAt(p.time); return [p.time, p.value - h, p.value + h]; });
@@ -1125,9 +1125,9 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     const hi = ch.c.addLineSeries({ color: "rgba(140,150,255,.35)", lineWidth: 1, lineStyle: 2, ...own });
     const lo = ch.c.addLineSeries({ color: "rgba(140,150,255,.35)", lineWidth: 1, lineStyle: 2, ...own });
     hi.setData(mb.map(b => ({ time: b[0], value: b[2] }))); lo.setData(mb.map(b => ({ time: b[0], value: b[1] })));
-    // tabs (5 Dec 2026): base = the 20:20 map held all night; 15m / 5m = redrawn from the live price (main line)
+    // tabs: base = the 20:20 map held all night; 15m = redrawn from the live price (main line)
     const nmodes = Object.assign({}, nm.modes || {}); if (!nmodes.m15 && nm.redraw) nmodes.m15 = nm.redraw;
-    let nmMode = "m15"; try { const v = localStorage.getItem("milly-nmmode"); if (["base", "m15"].includes(v)) nmMode = v; } catch (e) { }   // night 5m tab dropped 7 Dec 2026 (~1.5% better than 15m on 10-min-late data)
+    let nmMode = "m15"; try { const v = localStorage.getItem("milly-nmmode"); if (["base", "m15"].includes(v)) nmMode = v; } catch (e) { }
     const rd = nmMode === "base" ? null : (nmodes[nmMode] || nmodes.m15 || null);
     const rdKind = rd ? (rd === nmodes.m5 && rd !== nmodes.m15 ? "5m" : "15m") : null;
     const est = ch.c.addLineSeries({ color: rd ? "rgba(255,77,94,.4)" : "#ff4d5e", lineWidth: rd ? 2 : 3, ...own, crosshairMarkerVisible: true, title: rd ? "20:00 map" : "night estimate" });
@@ -1147,8 +1147,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
       // both rest extremes can share an hour: nudge the second one a minute so the chart keeps both markers
       const ex = [[rd.hi[0], rd.hi[1], "H"], [rd.lo[0], rd.lo[1], "L"]].sort((a, b) => a[0] - b[0]);
       if (ex[1][0] <= ex[0][0]) ex[1][0] = ex[0][0] + 60;
-      // 6 Dec 2026: curve through the rest extremes in time order like the day map (was a flat line at the price);
-      // it starts and ends at the redraw price, so the end side is not a direction call
+      // curve through the rest extremes in time order, starting and ending at the redraw price
       const r0 = rd.line[0], r1 = rd.line[rd.line.length - 1];
       rwv = wave(mono([[r0[0], rd.price], ...ex.filter(p => p[0] > r0[0] && p[0] < r1[0]).map(p => [p[0], p[1]]), [r1[0], rd.price]]));
       rds.setData(rwv);
@@ -1198,9 +1197,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     const strip = (t.hours || []).map(([h, a, b]) => `<div class="nmh" title="${esc(h)}: night high ${a}% · night low ${b}%"><div class="nmb"><i style="height:${Math.round(100 * a / mx)}%;background:#2ecc8f"></i><i style="height:${Math.round(100 * b / mx)}%;background:#ff4d5e"></i></div><span>${esc(h.slice(0, 2))}</span></div>`).join("");
     const extremes = pts.filter(p => p[2] === "H" || p[2] === "L").map(p => `<b>${p[3]}</b> ~${fmt(p[1])} around ${hm(p[0])}`).join(" → ");
     const ev = nm.event;
-    // Night-type badge (7 Dec 2026, milly-private lab/night16_upgrades/night_badge_lab.py, live 15m redraw replayed on
-    // 2011-26, judged 2019-26): red = VIX >= 25 or first hour (20-21h) range >= 25 pts or day range >= 1.4x typical
-    // (pts at SPX 6,000, scaled); yellow = VIX >= 20 or first hour >= 15 or day range >= 1.0x; else green.
+    // Night-type badge
     const nLv = (nm.levels || []).reduce((o, l) => (o[l[1]] = l[0], o), {});
     const nSig = (nm.vix || 0) / Math.sqrt(252);
     const dayRngS = nLv["day high"] != null && nLv["day low"] != null && nm.spx_close && nSig ? (nLv["day high"] - nLv["day low"]) / nm.spx_close * 100 / nSig : null;
@@ -1215,33 +1212,33 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
       if (vx >= 20) nWhy.push(`VIX ${vx.toFixed(1)}`); if (hr1 != null && hr1 >= 15) nWhy.push(`first hour ${Math.round(hr1)} pts`);
       if (dayRngS != null && dayRngS >= 1.0) nWhy.push(`day range ${dayRngS.toFixed(1)}x typical`);
       return nWhy.length ? "yellow" : "green"; })();
-    const NT = { green: ["#2ecc8f", "🟢 Calm night", "15m redraw's rest-of-night high &amp; low both within 10 pts on 62% of checks (within 20: 86%), avg miss ~8 pts. Trust the dots."],
-      yellow: ["#f5c451", "🟡 Busy night", "both within 10 pts on 43% of checks (within 20: 75%), avg miss ~11 pts. Treat the dots as rough zones."],
-      red: ["#ff4d5e", "🔴 Wild night", "both within 10 pts on only 23% of checks (within 20: 53%), avg miss ~20 pts. Use the band edges and levels, not the dots."] };
-    const nBadge = `<div style="border-left:3px solid ${NT[nTier][0]};padding-left:8px"><b style="color:${NT[nTier][0]}">${NT[nTier][1]}</b>${nWhy.length ? ` (${esc(nWhy.join(", "))})` : ""}: ${NT[nTier][2]}${hr1Done ? "" : " <span class=\"muted\">(first hour still forming; may change at 21:00)</span>"} <span class="muted">Tested 2019-26 on 16 years of ES; the dots get closer through the night (both within 10: ~32% at 21:00, ~64% by 07:00).</span></div>`;
+    const NT = { green: ["#2ecc8f", "🟢 Calm night", "the high &amp; low dots are usually close on nights like this. Trust the dots."],
+      yellow: ["#f5c451", "🟡 Busy night", "the dots are rougher on nights like this. Treat them as rough zones."],
+      red: ["#ff4d5e", "🔴 Wild night", "the dots are least reliable on nights like this. Use the band edges and levels, not the dots."] };
+    const nBadge = `<div style="border-left:3px solid ${NT[nTier][0]};padding-left:8px"><b style="color:${NT[nTier][0]}">${NT[nTier][1]}</b>${nWhy.length ? ` (${esc(nWhy.join(", "))})` : ""}: ${NT[nTier][2]}${hr1Done ? "" : " <span class=\"muted\">(first hour still forming; may change at 21:00)</span>"} <span class="muted">The dots get closer through the night.</span></div>`;
     $("ninfo").innerHTML = `<div class="dmgrid">
       ${nBadge}
-      ${ev ? `<div style="color:#f5c451"><b>⚠️ ${esc(ev.name)} at 8:30 ${esc(new Date(ev.morning + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }))}:</b> the 8:00 hour set the night's high or low on <b>${ev.rate}%</b> of ${esc(ev.top || ev.name)} nights${ev.rate16 ? ` since 2022 (${ev.rate16}% over 16 years of ES)` : ""}, vs ~${ev.base}% on other nights${ev.base16 ? ` (${ev.base16}%)` : ""}. Expect the night's big move in that hour.</div>` : ""}
-      ${rd ? `<div style="color:#ffa94d"><b>${esc(rd.made)} ${rdKind} redraw</b> from SPX ~${fmt(rd.price)} (range so far ${rd.range_so_far} pts, ${rd.ratio}× a typical night by now): rest of the night <b>high ~${fmt(rd.hi[1])} around ${esc(rd.hi_at)}</b>, <b>low ~${fmt(rd.lo[1])} around ${esc(rd.lo_at)}</b>.${rd.mirror ? " <b>Mirror night:</b> price moved the other way over the last hour, so the line takes the mirror order (tested: after a pump it now points down 14% of the time, was 82%)." : ""} Redrawn every ${rdKind === "5m" ? "5" : "15"} minutes from 21:00 (ES data runs ~10 min behind); it is the main line and the 20:00 map fades (tested over 16 years: rest-of-night high/low error 10-14% lower than the 20:00 map early in the night, ~27% at 03:00, ~40% by 06:00, and 15-minute redraws a further ~9% lower than hourly ones). Level chances update with it (✓ = already tagged).${rd.v >= 4 ? ` Upgraded 3 Dec 2026${rd.release_band ? " (extra room from 08:30 on this release morning)" : ""}: tested over 16 years, the band now holds 80%+ of the night on ~75% of nights (was ~57%).` : ""}</div>` : ""}
+      ${ev ? `<div style="color:#f5c451"><b>⚠️ ${esc(ev.name)} at 8:30 ${esc(new Date(ev.morning + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }))}:</b> the 8:00 hour often sets the night's high or low on ${esc(ev.top || ev.name)} nights (<b>${ev.rate}%</b>, vs ~${ev.base}% on other nights). Expect the night's big move in that hour.</div>` : ""}
+      ${rd ? `<div style="color:#ffa94d"><b>${esc(rd.made)} ${rdKind} redraw</b> from SPX ~${fmt(rd.price)} (range so far ${rd.range_so_far} pts, ${rd.ratio}× a typical night by now): rest of the night <b>high ~${fmt(rd.hi[1])} around ${esc(rd.hi_at)}</b>, <b>low ~${fmt(rd.lo[1])} around ${esc(rd.lo_at)}</b>.${rd.mirror ? " <b>Mirror night:</b> the line takes the mirror order." : ""} Redrawn every ${rdKind === "5m" ? "5" : "15"} minutes from 21:00; it is the main line and the 20:00 map fades. Level chances update with it (✓ = already tagged).${rd.release_band ? " The band has extra room from 08:30 on this release morning." : ""}</div>` : ""}
       ${g ? `<div style="color:#f3f9fd"><b>${g.final === false ? `So far tonight (to ${esc(g.as_of || "")})` : "How the night went"}:</b> high ${fmt(g.high)} at ${esc(g.high_at)}, low ${fmt(g.low)} at ${esc(g.low_at)} · range ${g.range_pts} pts (map ~${g.map_range_pts}) · band held ${g.band_held_pct}% of the night${g.tagged && g.tagged.length ? ` · tagged: ${g.tagged.map(esc).join(", ")}` : ""}</div>` : ""}
-      <div>Main line: <b>${nmMode === "base" ? "the 20:20 base map, held all night" : rdKind === "5m" ? "redrawn every 5 minutes" : "redrawn every 15 minutes"}</b>${nmMode !== "base" && !nmodes[nmMode] ? " (your pick isn't drawn yet)" : ""}. Tested over 16 years of ES: the 15m redraw puts the rest-of-night high and low ~9% closer than hourly redraws, and the 5m one a further ~1.5% closer (ES data runs ~10 min behind, which caps the gain). Base is the evening map with no updates.</div>
+      <div>Main line: <b>${nmMode === "base" ? "the 20:20 base map, held all night" : rdKind === "5m" ? "redrawn every 5 minutes" : "redrawn every 15 minutes"}</b>${nmMode !== "base" && !nmodes[nmMode] ? " (your pick isn't drawn yet)" : ""}. Base is the evening map with no updates.</div>
       <div>Path: ${extremes} · typical night ±~${nm.up_pts}/${nm.down_pts} pts from 20:00, range ~${fmt(nm.range_pts)} pts</div>
-      <div>When the night's high <span style="color:#2ecc8f">■</span> and low <span style="color:#ff4d5e">■</span> print (% of ${nm.nights} nights, by hour ET). The first hour (Asia open) and the 08:00 hour (data, run into the open) carry most of them; 23:00-02:00 is usually dead.</div>
+      <div>When the night's high <span style="color:#2ecc8f">■</span> and low <span style="color:#ff4d5e">■</span> print (share of past nights, by hour ET). The first hour (Asia open) and the 08:00 hour (data, run into the open) carry most of them; 23:00-02:00 is usually dead.</div>
       <div class="nmstrip">${strip}</div>
-      <div>Levels, with the chance the night tags them before 09:25 (from nights of the same VIX-scaled size; checked out of sample: said 20% → tagged 19%, said 80% → 83%): ${(nm.levels || []).map(([v, n, p]) => `${esc(n)} <b>${fmt(v)}</b> ${p}%`).join(" · ")}</div>
-      <div><b>What this map is:</b> range, timing and levels for the overnight session. <b>It is not a direction call</b>: on 363 test nights the line's end side matched always-up (59%), no better. Read it for how far and when, not which way.</div>
+      <div>Levels, with the chance the night tags them before 09:25: ${(nm.levels || []).map(([v, n, p]) => `${esc(n)} <b>${fmt(v)}</b> ${p}%`).join(" · ")}</div>
+      <div><b>What this map is:</b> range, timing and levels for the overnight session. <b>It is not a direction call</b>: read it for how far and when, not which way.</div>
       <div class="muted">${esc(nm.note)}</div></div>`;
-    $("nlegend").innerHTML = (rd ? `<span style="color:#ffa94d">━ ${esc(rd.made)} ${rdKind} redraw (main) ▒ its band${rd.v >= 4 ? " (holds 80%+ on ~75% of nights)" : " (80%)"}</span>` : "") + `<span style="color:#ff4d5e">━ ${rd ? "20:00 map (faded)" : "typical night"}</span><span style="color:rgba(255,77,94,.6)">━ mirror night</span><span style="color:#8c96ff">▒ 80% band</span>${(nm.actual || []).length ? `<span style="color:#f3f9fd">━ actual (ES in SPX terms)</span>` : ""}<span style="color:#f5c451">┄ 4:00 close</span><span style="color:#bfe7f8">┄ day high / low</span>${nm.gamma ? `<span style="color:#9b6dff">┄ gamma walls / flip</span>` : ""}`;
+    $("nlegend").innerHTML = (rd ? `<span style="color:#ffa94d">━ ${esc(rd.made)} ${rdKind} redraw (main) ▒ its band</span>` : "") + `<span style="color:#ff4d5e">━ ${rd ? "20:00 map (faded)" : "typical night"}</span><span style="color:rgba(255,77,94,.6)">━ mirror night</span><span style="color:#8c96ff">▒ 80% band</span>${(nm.actual || []).length ? `<span style="color:#f3f9fd">━ actual (ES in SPX terms)</span>` : ""}<span style="color:#f5c451">┄ 4:00 close</span><span style="color:#bfe7f8">┄ day high / low</span>${nm.gamma ? `<span style="color:#9b6dff">┄ gamma walls / flip</span>` : ""}`;
   }
 
-  // ---------- SPX day map (08:00 estimated price action; milly/forecast/daymap.py) ----------
+  // ---------- SPX day map ----------
   const DMDRAW = {};
   function renderDaymap(d) {
     const dm = d.daymap, ch = chart("dchart");
     clear(ch);
     if (!dm) {
       $("dhead").innerHTML = `<span><b>SPX day map</b></span><span class="muted">Drawn at 08:21 ET on trading days</span>`;
-      $("dinfo").innerHTML = `<div class="muted">No day map for ${esc(d.day)} yet. It appears here at 08:21 ET with the estimated path, the expected range and the dealer gamma levels.</div>`;
+      $("dinfo").innerHTML = `<div class="muted">No day map for ${esc(d.day)} yet. It appears here at 08:21 ET with the estimated path, the expected range and the gamma levels.</div>`;
       $("dlegend").innerHTML = ""; DMDRAW.f = null;
       const cv = $("dband"); cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
       return;
@@ -1256,7 +1253,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     const mono = q => (q || []).filter((p, i, a) => i === 0 || p[0] > a[i - 1][0]);
     const waveAt = (q, t) => { for (let i = 1; i < q.length; i++) if (q[i][0] >= t) { const [a, b] = [q[i - 1], q[i]], u = (t - a[0]) / ((b[0] - a[0]) || 1);
       return a[1] + (b[1] - a[1]) * (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, u)))) / 2; } return q.length ? q[q.length - 1][1] : null; };
-    // the range band keeps its tested width but is centred on the curve, so it bends with it instead of kinking
+    // the range band is centred on the curve, so it bends with it
     const curvedBand = (band, q) => q.length < 2 ? band : band.map(b => { const c = waveAt(q, b[0]), h = (b[2] - b[1]) / 2; return c == null ? b : [b[0], c - h, c + h]; });
     const mb = curvedBand(dm.band, mono(dm.points));
     const t0 = dm.path[0][0], t1 = dm.path[dm.path.length - 1][0];
@@ -1265,12 +1262,11 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     const lo = ch.c.addLineSeries({ color: "rgba(140,150,255,.35)", lineWidth: 1, lineStyle: 2, ...own });
     hi.setData(mb.map(b => ({ time: b[0], value: b[2] })));
     lo.setData(mb.map(b => ({ time: b[0], value: b[1] })));
-    // Main line: the 10:00 redraw (hybrid) once it exists, else a 09:35 redraw promoted on a big pre-open move, else the
-    // 08:00 map. From the main redraw's time on, the 08:00 line fades.
+    // Main line: the latest main redraw once it exists, else the 08:00 map. From the main redraw's time on, the 08:00 line fades.
     const r10 = dm.redraw, r935 = dm.redraw935;
-    // From 10:00 the page has three main lines to pick from (10:00 / 15m / 5m); the pick is remembered per browser.
+    // From 10:00 the main line can be picked (15m / 5m); the pick is remembered per browser.
     const modes = dm.modes || {};
-    let dmMode = "m5"; try { const v = localStorage.getItem("milly-dmmode2"); if (["m15", "m5"].includes(v)) dmMode = v; } catch (e) { }   // 5m default from 8 Dec 2026 (best by hour, lab strat48); new key so everyone starts on 5m   // 10:00 tab dropped 7 Dec 2026 (loses to the benchmark from 11:00, lab strat36/39); Base tab (08:00 map held all day) added 7 Dec 2026 like the night map's
+    let dmMode = "m5"; try { const v = localStorage.getItem("milly-dmmode2"); if (["m15", "m5"].includes(v)) dmMode = v; } catch (e) { }   // 5m is the default
     const isBase = dmMode === "base";
     const modeRd = isBase ? null : (modes[dmMode] || modes.m15 || modes.m5 || modes.m10 || null);
     const mainRd = isBase ? null : (modeRd || (r10 && r10.main ? r10 : (r935 && r935.main ? r935 : null)));
@@ -1343,7 +1339,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     pl(dm.gap_fill, `gap fill ${dm.gap_fill_rate}%`, "#f5c451", 2);
     (dm.levels || []).forEach(([price, name, rate]) => pl(price, `${({"overnight high": "ON high", "overnight low": "ON low", "prior-day high": "PDH", "prior-day low": "PDL"})[name] || name} ${rate}%`, "rgba(191,231,248,.55)", 1));
     const g = dm.gamma;
-    // live SPX gamma from the feed (per-strike snapshots through the day); falls back to the 08:00 map's gamma (9 Dec 2026)
+    // live SPX gamma from the feed; falls back to the 08:00 map's gamma
     const gx = (d.gex || {}).SPX, liveFlip = gx && gx.flip;
     if (liveFlip) pl(liveFlip, "γ flip (live)", "#9b6dff", 3); else if (g) pl(g.flip, "gamma flip 08:00", "#9b6dff", 3);
     ch.c.timeScale().fitContent();
@@ -1369,7 +1365,7 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
           x.fillStyle = rdStale ? "rgba(150,152,170,.06)" : "rgba(255,169,77,.10)"; x.fill();
         }
       }
-      // gamma orbs across the day (Hamza-style): one glowing dot per strike per snapshot, gold = positive gamma,
+      // gamma orbs across the day: one glowing dot per strike per snapshot, gold = positive gamma,
       // purple = negative, bigger / brighter = more gamma (feed values are -1..1 per strike, relative to the biggest)
       if (gx && gx.hist && gx.hist.length) {
         gx.hist.forEach(([t, rows]) => {
@@ -1413,25 +1409,19 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     }
     requestAnimationFrame(draw);
     const extremes = dm.points.filter(p => p[2] === "H" || p[2] === "L").map(p => `<b>${p[3]}</b> ~${fmt(p[1])} around ${hm(p[0])}`).join(" → ");
-    const MODES = [["m15", "15m"], ["m5", "5m"]];   // Base tab removed 7 Dec 2026 (user)
+    const MODES = [["m15", "15m"], ["m5", "5m"]];
     const tabs = `<span class="dmt" title="Main line from 10:00: redrawn every 15 or every 5 minutes">${MODES.map(([k, t]) => `<button data-dm="${k}" class="${dmMode === k ? "on" : ""}">${t}</button>`).join("")}</span>`;
     $("dhead").innerHTML = `<span><b>SPX day map</b> · ${esc(dm.day)} · drawn ${esc(dm.made)} ET ${tabs}</span><span class="muted">8:00 ~${fmt(dm.p800)} · gap ${dm.gap_pct > 0 ? "+" : ""}${dm.gap_pct.toFixed(2)}% · VIX ${dm.vix.toFixed(1)}${rd && rd.main ? ` · main line: ${esc(rdLabel(rd).replace(" (main)", ""))}` : ""}</span>`;
     $("dhead").querySelectorAll(".dmt button").forEach(b => b.onclick = () => { try { localStorage.setItem("milly-dmmode2", b.dataset.dm); } catch (err) { } renderAll(false); });
-    const gl = g ? `<div>Dealer gamma <b>${esc(g.regime || "")}</b>${g.total_text ? ` (${esc(g.total_text)})` : ""}: ${g.regime === "negative" ? "trend day, moves can extend" : g.regime === "positive" ? "range day, expect pinning" : "on the flip, could go either way"}${g.flip ? ` · flip ${fmt(g.flip)}` : ""}${g.call_wall ? ` · call wall ${fmt(g.call_wall)}` : ""}${g.put_wall ? ` · put wall ${fmt(g.put_wall)}` : ""}</div>` : "";
+    const gl = g ? `<div>Gamma <b>${esc(g.regime || "")}</b>${g.total_text ? ` (${esc(g.total_text)})` : ""}: ${g.regime === "negative" ? "trend day, moves can extend" : g.regime === "positive" ? "range day, expect pinning" : "on the flip, could go either way"}${g.flip ? ` · flip ${fmt(g.flip)}` : ""}${g.call_wall ? ` · call wall ${fmt(g.call_wall)}` : ""}${g.put_wall ? ` · put wall ${fmt(g.put_wall)}` : ""}</div>` : "";
     const stw = rd ? rdStale : mapStale;
     const staleDiv = stw ? `<div style="color:#ffcf6b"><b>⚠ SPX left the ${esc(rd ? rdLabel(rd).replace(" (main)", "") : "08:00 map")} band at ${hm(stw.t)}</b> (now ~${fmt(Math.abs(stw.by))} pts ${stw.side > 0 ? "above" : "below"} it), so that line's high / low / close levels no longer apply today and it is greyed out. Use the level lines, gap fill and gamma walls / flip instead. It turns orange again if price comes back inside the band.</div>` : "";
-    // Day-type badge (7 Dec 2026, lab strat33, 2024-26 out of sample): how far to trust the high / low dots today.
-    // red: |gap| >= 0.5% or VIX >= 25 or first-30-min range >= 40 pts (at SPX 6,000, scaled); yellow: VIX >= 20 or
-    // first 30 min >= 25 or |gap| >= 0.25%; else green. Stats = rest-of-day high AND low within 10 / 20 pts, checks 10:00-15:30.
+    // Day-type badge: how far to trust the high / low dots today.
     const o30b = today.filter(b => b[0] < t0 + 1800), o30done = today.some(b => b[0] >= t0 + 1800);
     const o30 = o30b.length ? (Math.max(...o30b.map(b => b[2])) - Math.min(...o30b.map(b => b[3]))) * 6000 / (o30b[0][4] || 6000) : null;
-    // v2 (7 Dec 2026, lab strat35, picked 2021-23 / confirmed 2024-26): + FOMC statement day -> red (dots both within 10
-    // on only 16-19% of checks, miss ~22 pts, both halves), + realized vol by 10:00 >= 1.2x typical -> yellow. CPI and
-    // jobs-report days showed no effect (08:30 news is already in the open). FOMC statement days from federalreserve.gov.
+    // FOMC statement days
     const FOMC_DAYS = ["2026-12-09", "2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09", "2027-07-28", "2027-09-15", "2027-10-27", "2027-11-17"];
     const isFomc = FOMC_DAYS.includes(dm.day), rv10 = (dm.modes && dm.modes.m10 && dm.modes.m10.rv_ratio) || null;
-    // v3 (7 Dec 2026, lab strat37): + the 15m line and the plain benchmark (price ± usual remaining move) disagreeing by
-    // >= 4.3 pts (|d high| + |d low|) -> yellow. Updates every 15 min. 2024-26: green 22% of checks at 66% (v2: 33% at 61%).
     const disM = (dm.modes && dm.modes.m15 && dm.modes.m15.dis != null) ? dm.modes.m15.dis : null;
     const gapA = Math.abs(dm.gap_pct || 0), vx = dm.vix || 0;
     const why = [], tierOf = () => {
@@ -1441,34 +1431,27 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
       if (why.length) return "red";
       if (vx >= 20) why.push(`VIX ${vx.toFixed(1)}`); if (o30 != null && o30 >= 25) why.push(`first 30 min ${Math.round(o30)} pts`);
       if (gapA >= 0.25) why.push(`gap ${dm.gap_pct.toFixed(2)}%`);
-      if (rv10 != null && rv10 >= 1.2) why.push(`choppy open, ${rv10.toFixed(1)}x usual movement by 10:00`);
-      if (disM != null && disM >= 4.3) why.push(`map and plain benchmark disagree by ${disM.toFixed(1)} pts`);
+      if (rv10 != null && rv10 >= 1.2) why.push("choppy open");
+      if (disM != null && disM >= 4.3) why.push("lines disagree");
       return why.length ? "yellow" : "green"; };
-    // v4 (7 Dec 2026, lab strat40 / strat41, picked 2024 / confirmed 2025-26): dealer gamma (UW SPX open-interest gamma
-    // per 1% move) NEGATIVE at 10:00 -> one step worse for the rest of the day (green -> yellow, yellow -> red). Yellow
-    // checks with negative gamma scored ~32%, the same as red. 2024-26: green 18% at 69%, yellow 40% at 51%, red 42% at 34%.
     const g10 = dm.modes && dm.modes.gamma10;
     let tier = tierOf();
-    if (g10 && g10.neg) { why.push("dealer gamma negative at 10:00"); if (tier !== "red") tier = tier === "green" ? "yellow" : "red"; }
-    const TIERS = { green: ["#2ecc8f", "🟢 Normal day", "high &amp; low dots both within 10 pts on 69% of checks. Trust the dots."],
-      yellow: ["#f5c451", "🟡 Busy day", "dots both within 10 pts on 51% of checks. Treat the dots as rough zones."],
-      red: ["#ff4d5e", isFomc ? "🔴 FOMC day" : "🔴 Big day", isFomc ? "on FOMC days the dots were both within 10 pts on only ~17% of checks (miss ~22 pts): the 14:00 statement moves price more than any morning map can see. Use the band edges and levels, not the dots; it improves only after ~15:00." : "dots both within 10 pts on only 34% of checks. Price usually runs further one way than drawn: use the band edges and levels, not the dots."] };
-    const badge = `<div style="border-left:3px solid ${TIERS[tier][0]};padding-left:8px"><b style="color:${TIERS[tier][0]}">${TIERS[tier][1]}</b>${why.length ? ` (${esc(why.join(", "))})` : ""}: ${TIERS[tier][2]}${o30done ? "" : " <span class=\"muted\">(first 30 min and dealer gamma still forming; may change at 10:00)</span>"} <span class="muted">Picked on 2021-23 (gamma rule on 2024), tested 2024-26; dealer gamma read at 10:00 from Unusual Whales; the dots get closer as the day goes on. For scale: a no-reading guess (price now ± the usual remaining move for this VIX and time) hits ~40%, the 15m / 5m line ~43%, and about 50% is the most any price-and-volatility map can reach.</span></div>`;
-    // Next 30 min / 1 h box (7 Dec 2026, lab strat36/37): price now ± the usual move for this time of day, sized by VIX and
-    // today's movement so far. 2025-26: dots both within 3 pts (30m) 28% vs 13% for reading the line; within 5 pts (1h)
-    // 36% vs 21%. The 80% box holds both the high and the low ~82% of the time.
+    if (g10 && g10.neg) { why.push("negative gamma"); if (tier !== "red") tier = tier === "green" ? "yellow" : "red"; }
+    const TIERS = { green: ["#2ecc8f", "🟢 Normal day", "the high &amp; low dots are usually close on days like this. Trust the dots."],
+      yellow: ["#f5c451", "🟡 Busy day", "the dots are rougher on days like this. Treat them as rough zones."],
+      red: ["#ff4d5e", isFomc ? "🔴 FOMC day" : "🔴 Big day", isFomc ? "the 14:00 statement can move price more than any morning map can see. Use the band edges and levels, not the dots." : "price often runs further one way than drawn: use the band edges and levels, not the dots."] };
+    const badge = `<div style="border-left:3px solid ${TIERS[tier][0]};padding-left:8px"><b style="color:${TIERS[tier][0]}">${TIERS[tier][1]}</b>${why.length ? ` (${esc(why.join(", "))})` : ""}: ${TIERS[tier][2]}${o30done ? "" : " <span class=\"muted\">(still forming; may change at 10:00)</span>"} <span class="muted">The dots get closer as the day goes on.</span></div>`;
+    // Next 30 min / 1 h box
     const bx = dm.modes && dm.modes.m5 && dm.modes.m5.box;
-    // "is the low / high already in?" (7 Dec 2026, lab strat42): from the 200 past days in the same spot (same time,
-    // same distance from the low / high so far, VIX-scaled). Walk-forward 2024-26 it came true at the rate it says.
+    // "is the low / high already in?"
     const li = dm.modes && dm.modes.m5 && dm.modes.m5.lowin;
     const liWord = p => p >= 0.9 ? "very likely" : p >= 0.7 ? "likely" : p >= 0.4 ? "a coin flip" : p >= 0.2 ? "unlikely" : "very unlikely";
     const bm = dm.modes && dm.modes.m5 && dm.modes.m5.bigmove;
     const bmWord = p => p >= .6 ? "big move likely" : p >= .35 ? "decent chance" : p >= .15 ? "normal" : "quiet";
-    const bigDiv = (bm !== undefined && bm !== null) ? `<div><b>Big move in the next 30 min?</b> (at ${esc(dm.modes.m5.made)}) <b>${Math.round(bm * 100)}%</b> chance SPX moves 15+ pts either way (${bmWord(bm)}). <span class="muted">It does NOT say which way: big moves split about 50/50 pump vs dump. From the last 30 min's swing, VIX and time of day, refit on the last 500 days. Tested 2024-26: said 1-2% → 1% happened, ~10% → 8%, ~38% → 35%, ~64% → 59%.</span></div>` : "";
-    const lowinDiv = li ? `<div><b>Is the low / high already in?</b> (at ${esc(dm.modes.m5.made)}) Low so far ${fmt(li.lo)}: <b>${Math.round(li.p_lo * 100)}%</b> chance it holds to the close (${liWord(li.p_lo)}) · High so far ${fmt(li.hi)}: <b>${Math.round(li.p_hi * 100)}%</b> (${liWord(li.p_hi)}). <span class="muted">From the 200 past days in the same spot (same time, same distance from the low / high, scaled to VIX). Tested 2024-26 on 5-min closes: when it said 80-90% it happened 89% of the time, 10-20% → 14%; 90%+ held 96-98%.</span></div>` : "";
-    const boxDiv = bx && bx.h30 ? `<div><b>Short term</b> (from ${esc(dm.modes.m5.made)}): ${[["h30", 30, "next 30 min"], ["h60", 60, "next hour"]].filter(([k, m], i) => bx[k] && (i === 0 || bx[k].mins > bx.h30.mins)).map(([k, m, t]) => `${bx[k].mins < m ? `to the close (${bx[k].mins} min)` : t}: likely high ~${fmt(bx[k].mid[1])}, low ~${fmt(bx[k].mid[0])} · 80% box <b>${fmt(bx[k].p80[0])}-${fmt(bx[k].p80[1])}</b>`).join(" · ")}. <span class="muted">Use this, not the line, for the next half hour or hour: tested 2025-26, its high / low land within 3 pts (30 min) on 28% and within 5 pts (1 h) on 36%, the line's on 13% / 21%.</span></div>` : "";
-    // Event-day notes (E30, approved 9 Dec 2026): historical tendencies on FOMC / jobs-report days, text only, kept
-    // apart from the map's estimates (dashed box, no colour of the line / band / badge). Absent on other days.
+    const bigDiv = (bm !== undefined && bm !== null) ? `<div><b>Big move in the next 30 min?</b> (at ${esc(dm.modes.m5.made)}) <b>${Math.round(bm * 100)}%</b> chance SPX moves 15+ pts either way (${bmWord(bm)}). <span class="muted">It does NOT say which way.</span></div>` : "";
+    const lowinDiv = li ? `<div><b>Is the low / high already in?</b> (at ${esc(dm.modes.m5.made)}) Low so far ${fmt(li.lo)}: <b>${Math.round(li.p_lo * 100)}%</b> chance it holds to the close (${liWord(li.p_lo)}) · High so far ${fmt(li.hi)}: <b>${Math.round(li.p_hi * 100)}%</b> (${liWord(li.p_hi)}).</div>` : "";
+    const boxDiv = bx && bx.h30 ? `<div><b>Short term</b> (from ${esc(dm.modes.m5.made)}): ${[["h30", 30, "next 30 min"], ["h60", 60, "next hour"]].filter(([k, m], i) => bx[k] && (i === 0 || bx[k].mins > bx.h30.mins)).map(([k, m, t]) => `${bx[k].mins < m ? `to the close (${bx[k].mins} min)` : t}: likely high ~${fmt(bx[k].mid[1])}, low ~${fmt(bx[k].mid[0])} · 80% box <b>${fmt(bx[k].p80[0])}-${fmt(bx[k].p80[1])}</b>`).join(" · ")}. <span class="muted">Use this, not the line, for the next half hour or hour.</span></div>` : "";
+    // Event-day notes: text only, kept apart from the map's estimates. Absent on other days.
     const evDiv = (dm.event_notes || []).length ? `<div style="border:1px dashed #6b7290;border-radius:6px;padding:8px 10px;background:rgba(140,150,180,.06)"><b>📜 ${esc(dm.event_notes[0].label || "Historical tendency, not a forecast")}</b> <span class="muted">(what past event days did; not a prediction for today, not a direction call, and it does not change the line, band or badge)</span>${dm.event_notes.map(e => `<div><b>${esc(e.title)}</b>: ${esc(e.text)}</div>`).join("")}</div>` : "";
     $("dinfo").innerHTML = `<div class="dmgrid">
       ${badge}
@@ -1477,19 +1460,19 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
       ${lowinDiv}
       ${bigDiv}
       <div>Path: ${extremes} · close ~${fmt(dm.close)}</div>
-      ${dm.timing ? `<div>Typical timing: <b>low ~${esc(dm.timing.low)}, high ~${esc(dm.timing.high)}</b>. Low-first happens on ${dm.timing.low_first_pct}% of days, a coin flip, so the faint line is the mirror day (high first).</div>` : `<div>Similar mornings put the <b>${dm.low_first ? "low first, then the high" : "high first, then the low"}</b> (${dm.order_pct}% of ${dm.analogs})</div>`}
-      ${rd ? `<div style="color:#ffa94d"><b>${esc(rdLabel(rd))}</b> from the live price: ${rd.points.filter(p => p[2] === "H" || p[2] === "L").map(p => `${p[3]} ~${fmt(p[1])} likely ${hm(Math.max(rd.points[0][0], p[0] - 5400))}-${hm(Math.min(t1, p[0] + 5400))} (~${p[2] === "H" ? 65 : 57}%)`).join(" → ")}${rd.main ? `. From ${hm(tm)} this is the main estimate and the 08:00 line fades.` : ""}</div>` : ""}
-      ${modeRd ? `<div>Main line: <b>${({ m10: "10:00 line held all day", m15: "redrawn every 15 minutes", m5: "redrawn every 5 minutes" })[Object.keys(modes).find(x => modes[x] === modeRd)]}</b>${modes[dmMode] ? "" : " (your pick isn't drawn yet)"}. Tested 2021-26 (every version replayed): the old held 10:00 line got the rest-of-day high and low both within 10 pts on 21% of checks (2024-26), the 15m / 5m line on 47%, about the most price and volatility alone allow (~50%). 15m keeps steady levels, 5m moves every 5 minutes. The next 30 minutes of the line follow the last 30 minutes' move (from 7 Dec 2026; it used to point down ~82% of the time, even in pumps). On 5m the drawn line now starts at price and eases into the full path over 90 minutes (8 Dec 2026; tested 2024-26, avg miss 30 min out 7.7 pts vs 9.3 before, a flat line 7.5); the dots did not move. Next-30-min direction is still a coin flip (~51%), so trade the dots and the box, not the slope.</div>` : ""}
-      ${isBase ? `<div>Main line: <b>the 08:00 base map, held all day</b> (no updates). Good for seeing how the day played out against the morning plan, but it is the least accurate line: rest-of-day high and low both within 10 pts on ~14% of checks (2024-26) vs ~47% for the 15m / 5m line. Switch to 15m for live levels.</div>` : ""}
-      ${r10 && r10.main && !modeRd && !isBase ? `<div>The 10:00 redraw keeps the 08:00 map's low / high times and re-sizes the rest of the day from the 10:00 price (tested 2021-26: rest-of-day high about a fifth closer and low about a third closer than the 08:00 line).</div>` : ""}
-      ${r935 ? `<div${r935.main && rd === r935 ? ` style="color:#ffa94d"` : ` class="muted"`}>09:35: SPX was ${r935.dev_sig != null ? `${Math.abs(r935.dev_sig).toFixed(2)} sigma` : "near"} from the 08:00 line. ${r935.main ? (rd === r935 ? "Over 0.5 sigma (a big pre-open move, about 1 day in 20), so the 09:35 redraw is the main estimate until 10:00." : "It was the main line until the 10:00 redraw took over; now the dashed reference.") : "Under 0.5 sigma, so the 09:35 redraw is only the dashed reference and the 08:00 line stays main."}</div>` : ""}
-      <div>Typical range today ~${fmt(dm.range_pts)} pts${dm.range_model ? ` (range model from the last 5 days' ranges, overnight range, gap and VIX; similar mornings alone said ~${fmt(dm.range_model.range_pts_v2)})` : ""} · next hour ±${dm.hour_pts.join(" / ")} pts (1h / 2h / 3h)</div>
-      <div><b>What this map is:</b> levels, range and timing: where the day's high and low zones are likely to sit, how wide the day should be, and roughly when. <b>It is not a direction call.</b> Nothing known at 08:00 or 10:00 beat "always up" (~53%) on which way SPX closes in out-of-sample tests, so read the line for where and when, not for which way.</div>
+      ${dm.timing ? `<div>Typical timing: <b>low ~${esc(dm.timing.low)}, high ~${esc(dm.timing.high)}</b>. Low-first happens on ${dm.timing.low_first_pct}% of days, a coin flip, so the faint line is the mirror day (high first).</div>` : `<div>Likely order: <b>${dm.low_first ? "low first, then the high" : "high first, then the low"}</b> (${dm.order_pct}%)</div>`}
+      ${rd ? `<div style="color:#ffa94d"><b>${esc(rdLabel(rd))}</b> from the live price: ${rd.points.filter(p => p[2] === "H" || p[2] === "L").map(p => `${p[3]} ~${fmt(p[1])} likely ${hm(Math.max(rd.points[0][0], p[0] - 5400))}-${hm(Math.min(t1, p[0] + 5400))}`).join(" → ")}${rd.main ? `. From ${hm(tm)} this is the main estimate and the 08:00 line fades.` : ""}</div>` : ""}
+      ${modeRd ? `<div>Main line: <b>${({ m10: "10:00 line held all day", m15: "redrawn every 15 minutes", m5: "redrawn every 5 minutes" })[Object.keys(modes).find(x => modes[x] === modeRd)]}</b>${modes[dmMode] ? "" : " (your pick isn't drawn yet)"}. 15m keeps steady levels, 5m moves every 5 minutes. On 5m the drawn line starts at price and eases into the full path. Trade the dots and the box, not the slope.</div>` : ""}
+      ${isBase ? `<div>Main line: <b>the 08:00 base map, held all day</b> (no updates). Good for seeing how the day played out against the morning plan. Switch to 15m or 5m for live levels.</div>` : ""}
+      ${r10 && r10.main && !modeRd && !isBase ? `<div>The 10:00 redraw updates the 08:00 map from the 10:00 price.</div>` : ""}
+      ${r935 ? `<div${r935.main && rd === r935 ? ` style="color:#ffa94d"` : ` class="muted"`}>09:35: SPX was ${r935.dev_sig != null ? `${Math.abs(r935.dev_sig).toFixed(2)} sigma` : "near"} from the 08:00 line. ${r935.main ? (rd === r935 ? "A big pre-open move, so the 09:35 redraw is the main estimate until 10:00." : "It was the main line until the 10:00 redraw took over; now the dashed reference.") : "A normal pre-open move, so the 09:35 redraw is only the dashed reference and the 08:00 line stays main."}</div>` : ""}
+      <div>Typical range today ~${fmt(dm.range_pts)} pts · next hour ±${dm.hour_pts.join(" / ")} pts (1h / 2h / 3h)</div>
+      <div><b>What this map is:</b> levels, range and timing: where the day's high and low zones are likely to sit, how wide the day should be, and roughly when. <b>It is not a direction call.</b> Read the line for where and when, not for which way.</div>
       <div>Gap fill ${fmt(dm.gap_fill)}: ${dm.gap_fill_rate}% of similar days filled it</div>
       ${gl}
       ${dm.note && !/direction call/.test(dm.note) ? `<div class="muted">${esc(dm.note)}</div>` : ""}</div>`;
     const refs = isBase ? [] : [r935, modeRd ? null : r10].filter(r => r && r !== rd);
-    $("dlegend").innerHTML = `<span style="color:#ff4d5e">━ ${tm == null ? "estimated path" : `08:00 map (faded after ${hm(tm)})`}</span><span style="color:#f3f9fd">━ SPX live</span><span style="color:#8c96ff">▒ range band (holds ~90% of 5m closes, ~85% on red days)</span><span style="color:#f5c451">┄ gap fill</span><span style="color:rgba(255,77,94,.6)">┈ mirror day</span><span style="color:#ffd600">● gamma orbs (gold +γ, purple −γ · tested: no bounce edge vs round numbers)</span><span style="color:#9b6dff">┄ γ flip</span>` + (rd ? `<span style="color:#ffa94d">━ ${esc(rdLabel(rd))}</span>` : "") + refs.map(r => `<span style="color:rgba(255,169,77,.75)">┄ ${esc(r.made)} redraw (reference)</span>`).join("") + ((dm.levels || []).length ? `<span style="color:#bfe7f8">━ levels (% of days revisited)</span>` : "") +
+    $("dlegend").innerHTML = `<span style="color:#ff4d5e">━ ${tm == null ? "estimated path" : `08:00 map (faded after ${hm(tm)})`}</span><span style="color:#f3f9fd">━ SPX live</span><span style="color:#8c96ff">▒ range band</span><span style="color:#f5c451">┄ gap fill</span><span style="color:rgba(255,77,94,.6)">┈ mirror day</span><span style="color:#ffd600">● gamma orbs (gold +γ, purple −γ)</span><span style="color:#9b6dff">┄ γ flip</span>` + (rd ? `<span style="color:#ffa94d">━ ${esc(rdLabel(rd))}</span>` : "") + refs.map(r => `<span style="color:rgba(255,169,77,.75)">┄ ${esc(r.made)} redraw (reference)</span>`).join("") + ((dm.levels || []).length ? `<span style="color:#bfe7f8">━ levels (% of days revisited)</span>` : "") +
       (g ? `<span style="color:#9b6dff">┄ gamma flip</span><span style="color:#2ecc8f">● call gamma</span><span style="color:#9b6dff">● put gamma</span>` : "");
   }
 
