@@ -932,7 +932,8 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
   function renderChain(d) {
     const c = (d.chains || {})[state.ticker];
     if (!c || !c.rows || !c.rows.length) {
-      const down = ((d.bot || {}).sources || {})["Webull options"] === "down" || ((d.bot || {}).sources || {}).Webull === "down";
+      // the price / option feeds: every source except the alert bots and the index-bars feed (the one named "... (SPX)")
+      const down = Object.entries((d.bot || {}).sources || {}).some(([k, v]) => v === "down" && !/^(Ragnarok bot|Cupinator)$|\(SPX\)$/.test(k));
       $("chainhead").innerHTML = `<span><b>${esc(state.ticker || "")}</b> options</span>`;
       $("chain").innerHTML = `<div class="empty">${down ? "The option price feed isn't answering right now." : "No option chain for this ticker yet."}</div>`;
       return;
@@ -1197,25 +1198,12 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     const strip = (t.hours || []).map(([h, a, b]) => `<div class="nmh" title="${esc(h)}: night high ${a}% · night low ${b}%"><div class="nmb"><i style="height:${Math.round(100 * a / mx)}%;background:#2ecc8f"></i><i style="height:${Math.round(100 * b / mx)}%;background:#ff4d5e"></i></div><span>${esc(h.slice(0, 2))}</span></div>`).join("");
     const extremes = pts.filter(p => p[2] === "H" || p[2] === "L").map(p => `<b>${p[3]}</b> ~${fmt(p[1])} around ${hm(p[0])}`).join(" → ");
     const ev = nm.event;
-    // Night-type badge
-    const nLv = (nm.levels || []).reduce((o, l) => (o[l[1]] = l[0], o), {});
-    const nSig = (nm.vix || 0) / Math.sqrt(252);
-    const dayRngS = nLv["day high"] != null && nLv["day low"] != null && nm.spx_close && nSig ? (nLv["day high"] - nLv["day low"]) / nm.spx_close * 100 / nSig : null;
-    const t20 = nm.path[0][0], hr1Pts = mono(nm.actual || []).filter(a => a[0] <= t20 + 3600).map(a => a[1]).concat([nm.anchor]);
-    const hr1Done = (nm.actual || []).some(a => a[0] >= t20 + 3600);
-    const hr1 = hr1Pts.length > 1 ? (Math.max(...hr1Pts) - Math.min(...hr1Pts)) * 6000 / nm.anchor : null;
-    const nWhy = [], nTier = (() => {
-      const vx = nm.vix || 0;
-      if (vx >= 25) nWhy.push(`VIX ${vx.toFixed(1)}`); if (hr1 != null && hr1 >= 25) nWhy.push(`first hour ${Math.round(hr1)} pts`);
-      if (dayRngS != null && dayRngS >= 1.4) nWhy.push(`day range ${dayRngS.toFixed(1)}x typical`);
-      if (nWhy.length) return "red";
-      if (vx >= 20) nWhy.push(`VIX ${vx.toFixed(1)}`); if (hr1 != null && hr1 >= 15) nWhy.push(`first hour ${Math.round(hr1)} pts`);
-      if (dayRngS != null && dayRngS >= 1.0) nWhy.push(`day range ${dayRngS.toFixed(1)}x typical`);
-      return nWhy.length ? "yellow" : "green"; })();
+    // Night-type badge: tier and reasons come with the data (older data has none: no badge)
+    const nB = nm.badge || null, nTier = nB && nB.tier, nWhy = (nB && nB.reasons) || [], hr1Done = !(nB && nB.forming);
     const NT = { green: ["#2ecc8f", "🟢 Calm night", "the high &amp; low dots are usually close on nights like this. Trust the dots."],
       yellow: ["#f5c451", "🟡 Busy night", "the dots are rougher on nights like this. Treat them as rough zones."],
       red: ["#ff4d5e", "🔴 Wild night", "the dots are least reliable on nights like this. Use the band edges and levels, not the dots."] };
-    const nBadge = `<div style="border-left:3px solid ${NT[nTier][0]};padding-left:8px"><b style="color:${NT[nTier][0]}">${NT[nTier][1]}</b>${nWhy.length ? ` (${esc(nWhy.join(", "))})` : ""}: ${NT[nTier][2]}${hr1Done ? "" : " <span class=\"muted\">(first hour still forming; may change at 21:00)</span>"} <span class="muted">The dots get closer through the night.</span></div>`;
+    const nBadge = !(nB && NT[nTier]) ? "" : `<div style="border-left:3px solid ${NT[nTier][0]};padding-left:8px"><b style="color:${NT[nTier][0]}">${NT[nTier][1]}</b>${nWhy.length ? ` (${esc(nWhy.join(", "))})` : ""}: ${NT[nTier][2]}${hr1Done ? "" : " <span class=\"muted\">(first hour still forming; may change at 21:00)</span>"} <span class="muted">The dots get closer through the night.</span></div>`;
     $("ninfo").innerHTML = `<div class="dmgrid">
       ${nBadge}
       ${ev ? `<div style="color:#f5c451"><b>⚠️ ${esc(ev.name)} at 8:30 ${esc(new Date(ev.morning + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }))}:</b> the 8:00 hour often sets the night's high or low on ${esc(ev.top || ev.name)} nights (<b>${ev.rate}%</b>, vs ~${ev.base}% on other nights). Expect the night's big move in that hour.</div>` : ""}
@@ -1416,31 +1404,12 @@ footer kbd { font: 500 10.5px var(--mono); color: var(--muted); border: 1px soli
     const gl = g ? `<div>Gamma <b>${esc(g.regime || "")}</b>${g.total_text ? ` (${esc(g.total_text)})` : ""}: ${g.regime === "negative" ? "trend day, moves can extend" : g.regime === "positive" ? "range day, expect pinning" : "on the flip, could go either way"}${g.flip ? ` · flip ${fmt(g.flip)}` : ""}${g.call_wall ? ` · call wall ${fmt(g.call_wall)}` : ""}${g.put_wall ? ` · put wall ${fmt(g.put_wall)}` : ""}</div>` : "";
     const stw = rd ? rdStale : mapStale;
     const staleDiv = stw ? `<div style="color:#ffcf6b"><b>⚠ SPX left the ${esc(rd ? rdLabel(rd).replace(" (main)", "") : "08:00 map")} band at ${hm(stw.t)}</b> (now ~${fmt(Math.abs(stw.by))} pts ${stw.side > 0 ? "above" : "below"} it), so that line's high / low / close levels no longer apply today and it is greyed out. Use the level lines, gap fill and gamma walls / flip instead. It turns orange again if price comes back inside the band.</div>` : "";
-    // Day-type badge: how far to trust the high / low dots today.
-    const o30b = today.filter(b => b[0] < t0 + 1800), o30done = today.some(b => b[0] >= t0 + 1800);
-    const o30 = o30b.length ? (Math.max(...o30b.map(b => b[2])) - Math.min(...o30b.map(b => b[3]))) * 6000 / (o30b[0][4] || 6000) : null;
-    // FOMC statement days
-    const FOMC_DAYS = ["2026-12-09", "2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09", "2027-07-28", "2027-09-15", "2027-10-27", "2027-11-17"];
-    const isFomc = FOMC_DAYS.includes(dm.day), rv10 = (dm.modes && dm.modes.m10 && dm.modes.m10.rv_ratio) || null;
-    const disM = (dm.modes && dm.modes.m15 && dm.modes.m15.dis != null) ? dm.modes.m15.dis : null;
-    const gapA = Math.abs(dm.gap_pct || 0), vx = dm.vix || 0;
-    const why = [], tierOf = () => {
-      if (isFomc) why.push("FOMC statement 14:00");
-      if (gapA >= 0.5) why.push(`gap ${dm.gap_pct.toFixed(2)}%`); if (vx >= 25) why.push(`VIX ${vx.toFixed(1)}`);
-      if (o30 != null && o30 >= 40) why.push(`first 30 min ${Math.round(o30)} pts`);
-      if (why.length) return "red";
-      if (vx >= 20) why.push(`VIX ${vx.toFixed(1)}`); if (o30 != null && o30 >= 25) why.push(`first 30 min ${Math.round(o30)} pts`);
-      if (gapA >= 0.25) why.push(`gap ${dm.gap_pct.toFixed(2)}%`);
-      if (rv10 != null && rv10 >= 1.2) why.push("choppy open");
-      if (disM != null && disM >= 4.3) why.push("lines disagree");
-      return why.length ? "yellow" : "green"; };
-    const g10 = dm.modes && dm.modes.gamma10;
-    let tier = tierOf();
-    if (g10 && g10.neg) { why.push("negative gamma"); if (tier !== "red") tier = tier === "green" ? "yellow" : "red"; }
+    // Day-type badge: how far to trust the high / low dots today. Tier and reasons come with the data (older data has none: no badge)
+    const dB = dm.badge || null, tier = dB && dB.tier, why = (dB && dB.reasons) || [], isFomc = !!(dB && dB.fomc), o30done = !(dB && dB.forming);
     const TIERS = { green: ["#2ecc8f", "🟢 Normal day", "the high &amp; low dots are usually close on days like this. Trust the dots."],
       yellow: ["#f5c451", "🟡 Busy day", "the dots are rougher on days like this. Treat them as rough zones."],
       red: ["#ff4d5e", isFomc ? "🔴 FOMC day" : "🔴 Big day", isFomc ? "the 14:00 statement can move price more than any morning map can see. Use the band edges and levels, not the dots." : "price often runs further one way than drawn: use the band edges and levels, not the dots."] };
-    const badge = `<div style="border-left:3px solid ${TIERS[tier][0]};padding-left:8px"><b style="color:${TIERS[tier][0]}">${TIERS[tier][1]}</b>${why.length ? ` (${esc(why.join(", "))})` : ""}: ${TIERS[tier][2]}${o30done ? "" : " <span class=\"muted\">(still forming; may change at 10:00)</span>"} <span class="muted">The dots get closer as the day goes on.</span></div>`;
+    const badge = !(dB && TIERS[tier]) ? "" : `<div style="border-left:3px solid ${TIERS[tier][0]};padding-left:8px"><b style="color:${TIERS[tier][0]}">${TIERS[tier][1]}</b>${why.length ? ` (${esc(why.join(", "))})` : ""}: ${TIERS[tier][2]}${o30done ? "" : " <span class=\"muted\">(still forming; may change at 10:00)</span>"} <span class="muted">The dots get closer as the day goes on.</span></div>`;
     // Next 30 min / 1 h box
     const bx = dm.modes && dm.modes.m5 && dm.modes.m5.box;
     // "is the low / high already in?"
