@@ -498,6 +498,24 @@ body::after { inset: -64px; opacity: .55;
 .cpbox > div { display: flex; align-items: baseline; gap: 8px; }
 .legend .lsm { color: var(--faint); font-size: 11px; }
 
+
+.cfgrid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: 24px; align-items: center; }
+.cfplot { position: relative; height: 420px; min-width: 0; background: radial-gradient(ellipse at 50% 55%, rgba(255,255,255,.035), transparent 65%); }
+.cfplot canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: pan-y; } .cfplot canvas:active { cursor: grabbing; }
+.cfhead { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; font-size: 26px; line-height: 1.2; }
+.cfhead b { font-weight: 600; } .cfhead small { display: block; font-size: 12px; color: var(--dim); margin-top: 4px; }
+.cfrow { display: grid; grid-template-columns: 82px 90px minmax(0, 1fr); gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--bd); font-size: 12.5px; }
+.cfrow:last-child { border-bottom: 0; } .cfrow em { font-style: normal; color: var(--dim); font-size: 12px; } .cfrow.off span { color: var(--dim); }
+.cfrow i { position: relative; height: 4px; border-radius: 2px; background: var(--bd2); overflow: hidden; } .cfrow u { position: absolute; top: 0; bottom: 0; background: var(--faint); }
+.cfrow.up u { background: var(--up); } .cfrow.down u { background: var(--down); }
+.confl:fullscreen { overflow: auto; border: 0; border-radius: 0; padding: 28px; } .confl:fullscreen .cfplot { height: calc(100vh - 130px); }
+@media (max-width: 1000px) { .cfgrid { grid-template-columns: minmax(0, 1fr); } .cfplot { height: 360px; } .cfhead small { max-width: 180px; } }
+
+
+.linebar { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; font-size: 12px; color: var(--dim); }
+.linebar .seg button { min-width: 52px; } .linebar .seg button.wait { opacity: .45; }
+@media (max-width: 480px) { .linebar { gap: 8px; } .linebar .seg button { min-width: 0; padding: 4px 9px; } }
+
 </style>
 <style>
 
@@ -772,13 +790,14 @@ details.more.card > summary { border: 0; background: none; padding: 0; font-size
           <div class="chead">
             <h2>SPX Day Map</h2><button class="info" type="button" id="dmInfo" aria-label="About this chart" data-tip=""></button>
             <div class="tools">
-              <div class="seg" id="tf" role="group" aria-label="Timeframe"><button data-tf="1">1m</button><button data-tf="5" class="on">5m</button></div>
+              <div class="seg" id="tf" role="group" aria-label="Candle size"><button data-tf="1">1m</button><button data-tf="5" class="on">5m</button><button data-tf="60">1h</button></div>
               <div class="seg" role="group" aria-label="View"><button id="fitmap" type="button" aria-pressed="false" title="Include the map band in the price scale">Fit map</button><button id="fit" type="button">Session</button><button id="zreset" type="button">Reset</button></div>
               <div class="seg" role="group" aria-label="Zoom"><button id="zout" type="button" aria-label="Zoom out">−</button><button id="zin" type="button" aria-label="Zoom in">+</button></div>
               <div class="menu"><button class="seg1" id="layersBtn" type="button" aria-haspopup="true" aria-expanded="false"><svg class="ic"><use href="#i-layers"/></svg>Layers</button><div class="menu-pop" id="layers" role="menu" hidden></div></div>
               <button class="seg1 icon" id="fsbtn" type="button" aria-label="Full screen" title="Full screen (double-click chart)"><svg class="ic"><use href="#i-max"/></svg></button>
             </div>
           </div>
+          <div class="linebar"><span>Prediction</span><div class="seg" id="lineSeg" role="group" aria-label="Prediction line"><button type="button" data-mode="base">08:00</button><button type="button" data-mode="m10">10:00</button><button type="button" data-mode="m60">1h</button><button type="button" data-mode="m15">15m</button><button type="button" data-mode="m5">5m</button></div></div>
           <div class="mlegend" id="mlegend"></div>
           <div class="mapbox"><div class="plot"><div id="map" class="map"></div><canvas id="overlay" class="overlay"></canvas></div><canvas id="gstrip" class="strip gstrip" aria-hidden="true"></canvas></div>
           <div class="scrub"><span>Read as of</span><b class="mono" id="scrubTime">–</b>
@@ -793,8 +812,10 @@ details.more.card > summary { border: 0; background: none; padding: 0; font-size
         </aside>
       </div>
 
+      <div class="card confl" id="confl"></div>
+
       <div class="row3">
-        <div class="card" id="dealer"><div class="chead"><h2>Dealer Positioning</h2><button class="info" type="button" aria-label="About dealer positioning" data-tip="Call wall: strike with the most call gamma, often resistance. Put wall: most put gamma, often support. Flip: where net gamma changes sign. Bars: gamma by strike, rose negative and emerald positive. SPX comes from the 08:00 day map; SPY, QQQ and IWM from the live gamma feed. These are model estimates from open interest, not observed dealer books. SPX intraday history and SPY/QQQ/IWM strike profiles are not in this payload."></button>
+        <div class="card" id="dealer"><div class="chead"><h2>Dealer Positioning</h2><button class="info" type="button" aria-label="About dealer positioning" data-tip="Call wall: strike with the most call gamma, often resistance. Put wall: most put gamma, often support. Flip: where net gamma changes sign. Bars: gamma by strike, rose negative and emerald positive. SPX comes from the 08:00 day map, or the live gamma feed when that map has none; SPY, QQQ and IWM from the live gamma feed. These are model estimates from open interest, not observed dealer books. SPX intraday history and SPY/QQQ/IWM strike profiles are not in this payload."></button>
           <div class="tools"><div class="seg" id="dealerTabs" role="tablist" aria-label="Symbol"></div></div></div><div id="dealerBody"></div></div>
         <div class="card" id="flow"><div class="chead"><h2>Options Flow</h2><button class="info" type="button" aria-label="About options flow" data-tip="Big prints from the feed. Premium = volume × price × 100. Context, not a signal."></button><span class="sub2" id="flowNote"></span></div><div id="flowBody"></div></div>
         <div class="card" id="intel"><div class="chead"><h2>Market Intelligence</h2><button class="info" type="button" id="intelInfo" aria-label="About market intelligence" data-tip=""></button></div><div id="intelBody"></div></div>
@@ -866,7 +887,7 @@ details.more.card > summary { border: 0; background: none; padding: 0; font-size
         <div class="chart sm" id="rchart"></div><div class="legend" id="rlegend"></div></div>
       <details class="more card"><summary>Day by day</summary><div class="tablewrap" id="days"></div></details>
     </div></section>
-    <section class="view" id="view-web"><div class="card"><div class="chead"><h2>Confluence Web</h2><button class="info" type="button" aria-label="About" data-tip="Embeds the live page's web.html. It only loads when this preview is served next to the live site."></button><div class="tools"><a class="seg1" href="../web.html" target="_blank" rel="noopener">Open in new tab</a></div></div>
+    <section class="view" id="view-web"><div class="card confl" id="confl2"></div><div class="card"><div class="chead"><h2>Confluence Web</h2><button class="info" type="button" aria-label="About" data-tip="Embeds the live page's web.html. It only loads when this preview is served next to the live site."></button><div class="tools"><a class="seg1" href="web.html" target="_blank" rel="noopener">Open in new tab</a></div></div>
       <iframe id="webframe" title="Confluence web" class="webframe"></iframe></div></section>
   </div>
 </div>
@@ -927,8 +948,20 @@ details.more.card > summary { border: 0; background: none; padding: 0; font-size
     return { hi: Math.max(...or.map(b => b[2])), lo: Math.min(...or.map(b => b[3])), end: or[or.length - 1][0] + 60 };
   }
 
-  function buildLevels(data, or, vwap) {
-    const dm = data.daymap || {}, g = dm.gamma || {}, L = [];
+  function gammaAt(data, asOf) {
+    const m = ((data || {}).daymap || {}).gamma; if (m && m.regime) return m;
+    const g = ((data || {}).gex || {}).SPX, bars = (((data || {}).markets || {}).SPX || {}).bars || [];
+    if (!g || !g.regime || !bars.length || (asOf != null && asOf < bars[bars.length - 1][0] + 60)) return null;
+    const rd = g.read || {}, spot = g.spot;
+    const near = (g.profile || []).filter(p => !spot || Math.abs(p[0] / spot - 1) <= 0.025);
+    return { regime: g.regime, flip: g.flip ?? null, call_wall: g.call_wall ?? null, put_wall: g.put_wall ?? null,
+      total_text: rd.total_text || null, orbs: near.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 8).map(p => [p[0], p[1]]),
+      live: true, have: (g.expiries || []).length || null, want: g.expiries_wanted || null };
+  }
+  const gammaSrc = g => !g ? "" : !g.live ? "08:00 map" : "live feed" + (g.have && g.want && g.have < g.want ? `, ${g.have} of ${g.want} expiries` : "");
+
+  function buildLevels(data, or, vwap, gm) {
+    const dm = data.daymap || {}, g = gm || {}, L = [];
     const short = { "overnight high": "ON high", "overnight low": "ON low", "prior-day high": "PDH", "prior-day low": "PDL" };
     (dm.levels || []).forEach(([p, name]) => p != null && L.push({ price: p, label: short[name] || name, kind: "level" }));
     if (g.call_wall != null) L.push({ price: g.call_wall, label: "Call wall", kind: "wall" });
@@ -948,7 +981,7 @@ details.more.card > summary { border: 0; background: none; padding: 0; font-size
     const day = asOf != null ? Math.floor(asOf / 86400) : null;
     const spx = allSpx.filter(b => b[0] < asOf && Math.floor(b[0] / 86400) === day);
     const spy = (((data.markets || {}).SPY || {}).bars || []).filter(b => b[0] < asOf && Math.floor(b[0] / 86400) === day);
-    const dm = data.daymap || {}, g = dm.gamma || null;
+    const dm = data.daymap || {}, g = gammaAt(data, asOf);
 
     const fresh = [];
     const gen = etSeconds(data.generated);
@@ -960,7 +993,7 @@ details.more.card > summary { border: 0; background: none; padding: 0; font-size
     const barAge = lastBar ? (now - (lastBar[0] + 60)) / 60 : null;
     fresh.push({ key: "bars", ok: !!lastBar && barAge <= T.STALE_MIN,
       text: !lastBar ? "no SPX bars" : `last SPX bar ${hhmm(lastBar[0])}` + (barAge > T.STALE_MIN ? ` (${barAge.toFixed(0)} min old, stale)` : "") });
-    fresh.push({ key: "gamma", ok: !!(g && g.regime), text: g && g.regime ? `gamma regime ${g.regime} (08:00 map)` : "gamma missing" });
+    fresh.push({ key: "gamma", ok: !!(g && g.regime), text: g && g.regime ? `gamma regime ${g.regime} (${gammaSrc(g)})` : "gamma missing" });
     fresh.push({ key: "flip", ok: !!(g && g.flip != null), soft: true, text: g && g.flip != null ? `flip ${fmt(g.flip)}` : "gamma flip not available (null)" });
     const vw = vwapSeries(spy, spx), vwLast = vw.length ? vw[vw.length - 1].spx : null;
     fresh.push({ key: "vwap", ok: vwLast != null, soft: true, text: vwLast != null ? "VWAP from SPY volume" : "VWAP not available (no SPY volume)" });
@@ -981,7 +1014,7 @@ details.more.card > summary { border: 0; background: none; padding: 0; font-size
     const back = n => spx.length > n ? spx[spx.length - 1 - n][4] : null;
     const r5 = back(5) != null ? px / back(5) - 1 : null, r15 = back(15) != null ? px / back(15) - 1 : null;
     const or = openingRange(spx);
-    const L = buildLevels(data, or, vwLast);
+    const L = buildLevels(data, or, vwLast, g);
     const W = [];
 
     if (vwLast != null) {
@@ -1072,7 +1105,7 @@ details.more.card > summary { border: 0; background: none; padding: 0; font-size
     return out;
   }
 
-  return { evaluate, replay, vwapSeries, openingRange, outcomes, etSeconds, hhmm, THRESHOLDS: T };
+  return { evaluate, replay, gammaAt, gammaSrc, vwapSeries, openingRange, outcomes, etSeconds, hhmm, THRESHOLDS: T };
 });
 
 </script>
@@ -1575,7 +1608,7 @@ window.MillyChartPage = (function () {
     else { S.l1.setData(pts(cur.md.line)); S.l2.setData(pts(cur.md.sig)); S.lh.setData(bars.map((b, i) => cur.md.hist[i] == null ? { time: b[0] } : { time: b[0], value: cur.md.hist[i], color: cur.md.hist[i] >= 0 ? "rgba(52,211,153,.6)" : "rgba(251,113,133,.6)" })); }
     (S.rsiLines || []).forEach(l => { try { S.l1.removePriceLine(l); } catch (e) { } }); S.rsiLines = P.lower === "rsi" ? [70, 30].map(p => S.l1.createPriceLine({ price: p, color: "rgba(148,163,184,.35)", lineStyle: 2, lineWidth: 1, axisLabelVisible: false })) : [];
     (S.walls || []).forEach(l => { try { S.c.removePriceLine(l); } catch (e) { } }); S.walls = [];
-    const g = P.sym === "SPX" ? ((D.daymap || {}).gamma || null) : (D.gex || {})[P.sym] || null;
+    const g = P.sym === "SPX" ? window.MillyRead.gammaAt(D) : (D.gex || {})[P.sym] || null;
     if (P.ind.walls && g) [[g.call_wall, "CW", 0], [g.put_wall, "PW", 0], [g.flip, "FLIP", 2]].forEach(([p, t, st]) => { if (p != null) S.walls.push(S.c.createPriceLine({ price: p, title: t, color: C.amber, lineWidth: 1, lineStyle: st, axisLabelVisible: true, axisLabelColor: "#3a2f0b", axisLabelTextColor: C.amber })); });
     const days = new Set(one.map(b => Math.floor(b[0] / 86400))).size;
     $("cpNote").textContent = `${days} session${days === 1 ? "" : "s"} of 1m bars in the payload (today${(mk.prev || []).length ? " + prior session" : ""}); ${P.tf >= 15 ? "15m/1h history is limited to these. " : ""}${hasVol ? "" : P.sym === "SPX" ? "SPX: no volume, VWAP is SPY-derived. " : "No volume in the payload. "}${P.ind.walls ? (g ? (g.flip == null ? "Flip not available. " : "") : "Gamma not available for " + P.sym + ". ") : ""}`;
@@ -2234,6 +2267,146 @@ window.MillyClassic = (() => {
 
 </script>
 <script>
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.MillyConfluence = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+  const clamp = v => Math.max(-1, Math.min(1, v)), DEAD = 0.15;
+  const dayOf = t => Math.floor(t / 86400), mod = t => Math.floor((t % 86400) / 60);
+  const pc = v => (v >= 0 ? "+" : "") + (v * 100).toFixed(2) + "%";
+  const SYMS = ["SPY", "QQQ", "IWM", "SPX"], PEER = { SPY: "QQQ", QQQ: "SPY", IWM: "SPY", SPX: "QQQ" };
+
+  function bars(data, sym, asOf) {
+    const m = (data.markets || {})[sym] || {}, rth = b => mod(b[0]) >= 570 && mod(b[0]) < 960;
+    const today = (m.bars || []).filter(b => b[0] < asOf && dayOf(b[0]) === dayOf(asOf - 1) && rth(b));
+    return { today, prev: (m.prev || []).filter(b => dayOf(b[0]) < dayOf(asOf - 1) && rth(b)) };
+  }
+  function rsi5(all, n = 14) {
+    const c = []; let k = null;
+    for (const b of all) { const q = Math.floor(b[0] / 300); if (q === k) c[c.length - 1] = b[4]; else { c.push(b[4]); k = q; } }
+    if (c.length < n + 2) return null;
+    let g = 0, l = 0;
+    for (let i = 1; i < c.length; i++) { const d = c[i] - c[i - 1], u = Math.max(d, 0), w = Math.max(-d, 0);
+      if (i <= n) { g += u / n; l += w / n; } else { g = (g * (n - 1) + u) / n; l = (l * (n - 1) + w) / n; } }
+    return g + l === 0 ? 50 : 100 * g / (g + l);
+  }
+  const ret = (b, n) => b.length > n ? b[b.length - 1][4] / b[b.length - 1 - n][4] - 1 : null;
+
+  function evaluate(data, sym, asOf) {
+    const { today: T, prev: P } = bars(data, sym, asOf), all = P.concat(T), F = [];
+    const add = (name, v, text) => F.push({ name, v: v == null || !Number.isFinite(v) ? null : clamp(v), text });
+    if (!T.length) return { sym, ok: false, factors: [], side: "none", pct: null };
+    const px = T[T.length - 1][4], op = T[0][1], dayMove = px / op - 1;
+    const volBars = T.some(b => b[5] > 0) ? T : bars(data, "SPY", asOf).today, volSrc = volBars === T ? "" : " (SPY)";
+
+    const r60 = ret(all, 60); add("1h Trend", r60 == null ? null : r60 / 0.003, r60 == null ? "needs 60 bars" : `${pc(r60)} over 60 min`);
+    add("Direction", dayMove / 0.004, `${pc(dayMove)} from the open`);
+    const g = sym === "SPX" ? window.MillyRead.gammaAt(data, asOf) : (data.gex || {})[sym], rg = g && g.regime;
+    add("Regime", !rg ? null : rg === "negative" ? dayMove / 0.004 : 0, !rg ? "no gamma data" : rg === "negative" ? "negative gamma, with the day" : `${rg} gamma: no side`);
+    const r15 = ret(T, 15); add("Momentum", r15 == null ? null : r15 / 0.0015, r15 == null ? "needs 15 bars" : `${pc(r15)} over 15 min`);
+    let pv = 0, vv = 0; for (const b of volBars) { pv += (b[2] + b[3] + b[4]) / 3 * (b[5] || 0); vv += b[5] || 0; }
+    const dv = vv ? volBars[volBars.length - 1][4] / (pv / vv) - 1 : null;
+    add("VWAP", dv == null ? null : dv / 0.002, dv == null ? "no volume" : `${pc(dv)} from VWAP${volSrc}`);
+    const rs = rsi5(all); add("RSI", rs == null ? null : (rs - 50) / 20, rs == null ? "needs more bars" : `RSI ${rs.toFixed(0)} on 5m`);
+    const L = volBars.slice(-15); let uv = 0, dn = 0; for (const b of L) { if (b[4] > b[1]) uv += b[5] || 0; else if (b[4] < b[1]) dn += b[5] || 0; }
+    add("Volume", uv + dn ? (uv - dn) / (uv + dn) * 1.5 : null, uv + dn ? `${Math.round(100 * uv / (uv + dn))}% on up bars, 15 min${volSrc}` : "no volume");
+    if (P.length) { const hi = Math.max(...P.map(b => b[2])), lo = Math.min(...P.map(b => b[3]));
+      add("Location", px > hi ? 1 : px < lo ? -1 : (px - lo) / (hi - lo || 1) - 0.5, px > hi ? "above yesterday's high" : px < lo ? "below yesterday's low" : `${Math.round(100 * (px - lo) / (hi - lo || 1))}% of yesterday's range`); }
+    else add("Location", null, "no prior session");
+    const ps = sym === "SPX" ? ["SPX", "SPXW"] : [sym], pr = (data.prints || []).filter(p => ps.includes(p.ticker) && p.t != null && p.t < asOf && p.t >= asOf - 3600);
+    let cp = 0, pp = 0; pr.forEach(p => { if (p.side === "call") cp += p.premium || 0; else pp += p.premium || 0; });
+    add("Big prints", cp + pp ? (cp - pp) / (cp + pp) : null, cp + pp ? `${Math.round(100 * cp / (cp + pp))}% call premium, last hour` : "none in the last hour");
+    const Q = bars(data, PEER[sym], asOf).today, q15 = ret(Q, 15);
+    add(PEER[sym], q15 == null ? null : q15 / 0.0015, q15 == null ? "no data" : `${pc(q15)} over 15 min`);
+    let rv = 0, rt = "no sweep and reclaim";
+    if (T.length > 30) { const a = T.slice(0, -15), z = T.slice(-15), hi = Math.max(...a.map(b => b[2])), lo = Math.min(...a.map(b => b[3]));
+      if (Math.min(...z.map(b => b[3])) < lo && px > lo * 1.0003) { rv = 0.8; rt = "swept the day's low and reclaimed it"; }
+      else if (Math.max(...z.map(b => b[2])) > hi && px < hi * 0.9997) { rv = -0.8; rt = "swept the day's high and lost it"; } }
+    add("Reversal", rv, rt);
+
+    const on = F.filter(f => f.v != null && Math.abs(f.v) >= DEAD), up = on.filter(f => f.v > 0), w = a => a.reduce((s, f) => s + Math.abs(f.v), 0);
+    const U = w(up), A = w(on), share = A ? Math.max(U, A - U) / A : 0, live = on.length >= 4 && share >= 0.55;
+    return { sym, ok: true, factors: F, side: !live ? "mixed" : U > A - U ? "call" : "put", pct: A ? Math.round(share * 100) : null,
+      agree: live ? on.filter(f => (f.v > 0) === (U > A - U)).length : up.length, voting: on.length, price: px };
+  }
+
+  const COL = { call: [52, 211, 153], put: [251, 94, 116], mixed: [150, 160, 180], none: [90, 94, 106] };
+  const word = { call: "Call", put: "Put", mixed: "Mixed", none: "No data" };
+  const cls = v => v == null || Math.abs(v) < DEAD ? "off" : v > 0 ? "up" : "down";
+
+  function Surface(cv) {
+    const still = matchMedia("(prefers-reduced-motion: reduce)"), ctx = cv.getContext("2d");
+    let R = null, H = [], rgb = COL.none.slice(), yaw = 0, drag = null, raf = 0, seen = true, last = 0;
+    function frame(ts) {
+      raf = 0; if (!R) return;
+      const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
+      const dpr = Math.min(2, devicePixelRatio || 1); if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+      const n = R.factors.length, t = still.matches ? 0 : ts / 1000, k = still.matches ? 1 : 0.08, target = COL[R.side];
+      rgb = rgb.map((c, i) => c + (target[i] - c) * k);
+      R.factors.forEach((f, i) => { const a = f.v == null ? 0 : Math.abs(f.v); H[i] = (H[i] || 0) + (a - (H[i] || 0)) * k; });
+      const rx = Math.min((w / 2 - (w < 420 ? 76 : 92)) / 1.06, h * 0.78), zs = rx * 0.42, cx = w / 2, cy = h * 0.58;
+      const ang = i => -Math.PI / 2 + 2 * Math.PI * i / n;
+      const z = (x, y) => { const r = Math.hypot(x, y), th = Math.atan2(y, x); let s = 0;
+        for (let i = 0; i < n; i++) { const d = Math.atan2(Math.sin(th - ang(i)), Math.cos(th - ang(i))); s += H[i] * Math.exp(-d * d / 0.09); }
+        return r * r * s * 0.75 + 0.5 * Math.exp(-r * r / 0.012) + 0.09 * Math.sin(5 * x + t * 0.8) * Math.cos(4 * y - t * 0.6) + 0.03 * Math.sin(11 * (x + y) + t); };
+      const proj = (x, y, zz) => { const c = Math.cos(yaw), s = Math.sin(yaw), X = x * c - y * s, Y = x * s + y * c, p = 1 / (1 - Y * 0.16); return [cx + X * rx * p, cy + Y * rx * 0.56 * p - zz * zs * p, Y]; };
+      const N = w < 420 ? 30 : 40, line = (fx) => { let prev = null;
+        for (let j = 0; j <= N * 2; j++) { const q = -1 + j / N, pt = fx(q); if (Math.hypot(pt[0], pt[1]) > 1) { prev = null; continue; }
+          const zz = z(pt[0], pt[1]), p = proj(pt[0], pt[1], zz);
+          if (prev) { const a = Math.min(0.95, 0.38 + 0.2 * (p[2] + 1) + 0.5 * Math.max(0, zz)); ctx.strokeStyle = `rgba(${rgb.map(Math.round).join(",")},${a.toFixed(2)})`; ctx.beginPath(); ctx.moveTo(prev[0], prev[1]); ctx.lineTo(p[0], p[1]); ctx.stroke(); }
+          prev = p; } };
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= N; i++) { const c = -1 + 2 * i / N; line(q => [q, c]); line(q => [c, q]); }
+      const base = proj(0, 0, z(0, 0)), top = proj(0, 0, z(0, 0) + 0.25 + 0.6 * (R.pct || 0) / 100), gr = ctx.createRadialGradient(base[0], base[1], 0, base[0], base[1], rx * 0.2);
+      const c0 = rgb.map(Math.round).join(","); gr.addColorStop(0, `rgba(${c0},.55)`); gr.addColorStop(1, `rgba(${c0},0)`);
+      ctx.fillStyle = gr; ctx.fillRect(base[0] - rx * 0.2, base[1] - rx * 0.2, rx * 0.4, rx * 0.4);
+      ctx.strokeStyle = `rgb(${c0})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(base[0], base[1]); ctx.lineTo(top[0], top[1]); ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(base[0], base[1], 3.4, 0, 7); ctx.fill();
+      ctx.font = `500 ${w < 420 ? 11 : 12.5}px Inter, system-ui, sans-serif`; ctx.textBaseline = "middle";
+      R.factors.forEach((f, i) => { const a = ang(i), x = Math.cos(a), y = Math.sin(a), p = proj(x * 1.04, y * 1.04, z(x * 0.99, y * 0.99)), off = cls(f.v) === "off";
+        const dx = p[0] - cx, side = Math.abs(dx) < rx * 0.28 ? 0 : Math.sign(dx);
+        ctx.fillStyle = off ? "#5a5a62" : `rgb(${COL[f.v > 0 ? "call" : "put"].join(",")})`; ctx.beginPath(); ctx.arc(p[0], p[1], 3.4, 0, 7); ctx.fill();
+        ctx.fillStyle = off ? "#7c7c86" : "#ededef"; ctx.textAlign = side === 0 ? "center" : side > 0 ? "left" : "right";
+        ctx.strokeStyle = "rgba(11,11,12,.9)"; ctx.lineWidth = 3; const ly = side === 0 ? p[1] + (p[1] > cy ? 16 : -14) : p[1];
+        ctx.strokeText(f.name, p[0] + side * 11, ly); ctx.fillText(f.name, p[0] + side * 11, ly); });
+      if (!still.matches) loop();
+    }
+    const tick = ts => { raf = 0; if (ts - last < 32) return loop(); last = ts; frame(ts); };
+    const loop = () => { if (!raf && seen && !document.hidden && R) raf = requestAnimationFrame(tick); };
+    new IntersectionObserver(e => { seen = e[0].isIntersecting; loop(); }).observe(cv);
+    new ResizeObserver(loop).observe(cv);
+    document.addEventListener("visibilitychange", loop);
+    cv.addEventListener("pointerdown", e => { drag = [e.clientX, yaw]; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener("pointermove", e => { if (drag) { yaw = drag[1] + (e.clientX - drag[0]) / 220; loop(); } });
+    ["pointerup", "pointercancel"].forEach(n => cv.addEventListener(n, () => { drag = null; }));
+    cv.addEventListener("dblclick", () => { yaw = 0; loop(); });
+    return { set(r) { R = r; loop(); } };
+  }
+
+  const panels = []; let cur = "SPY", input = null;
+  function mount(el) {
+    el.innerHTML = `<div class="chead"><h2>Price Action Confluence</h2><button class="info" type="button" aria-label="About confluence" data-tip="Fixed rules on price, volume, gamma and big prints. The % is how much of the voting weight points the same way. It is not a win rate. Several factors follow price, so they often agree."></button>
+      <div class="tools"><div class="seg cfsyms" role="group" aria-label="Symbol">${SYMS.map(s => `<button type="button" data-s="${s}">${s}</button>`).join("")}</div><button class="seg1 icon cffs" type="button" aria-label="Full screen" title="Full screen"><svg class="ic"><use href="#i-max"/></svg></button></div></div>
+      <div class="cfgrid"><div class="cfplot"><div class="cfhead" aria-live="off"></div><canvas aria-label="Confluence surface" role="img"></canvas></div><div class="cflist"></div></div>`;
+    const p = { el, s: Surface(el.querySelector("canvas")) }; panels.push(p);
+    el.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { cur = b.dataset.s; paint(); });
+    el.querySelector(".cffs").onclick = () => document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen && el.requestFullscreen();
+  }
+  function paint() {
+    if (!input) return; const r = evaluate(input[0], cur, input[1]);
+    panels.forEach(p => { const q = s => p.el.querySelector(s);
+      p.el.querySelectorAll("[data-s]").forEach(b => { b.classList.toggle("on", b.dataset.s === cur); b.setAttribute("aria-pressed", b.dataset.s === cur); });
+      q(".cfhead").innerHTML = `<b class="${r.side === "call" ? "up" : r.side === "put" ? "down" : ""}">${word[r.side]}</b>${r.pct == null ? "" : ` <span class="mono">${r.pct}%</span>`}<small>${r.ok ? (r.side === "mixed" ? `${cur} · ${r.voting} factors voting, no clear side` : `${cur} · ${r.agree} of ${r.voting} voting factors agree`) : `${cur} · no bars for this session yet`}</small>`;
+      q(".cflist").innerHTML = r.factors.map(f => `<div class="cfrow ${cls(f.v)}"><span>${f.name}</span><i><u style="${f.v > 0 ? "left:50%" : "right:50%"};width:${Math.abs(f.v || 0) * 50}%"></u></i><em>${f.text}</em></div>`).join("");
+      p.s.set(r.ok ? r : { ...r, factors: [] }); });
+  }
+  return { evaluate, mount, render(data, asOf) { if (data && asOf) { input = [data, asOf]; paint(); } } };
+});
+
+</script>
+<script>
 (function () {
   "use strict";
   const $ = id => document.getElementById(id);
@@ -2253,7 +2426,7 @@ window.MillyClassic = (() => {
 
   const S = { data: null, asOf: null, follow: true, tf: 5, journal: [], view: "desk", read: null, open: new Set(),
     layers: { redraw: true, band: true, walls: true, vwap: true, path: false, levels: false, or: false, gamma: false, r935: false, mirror: false, gap: false }, fitMap: false, dmMode: "m5" };
-  try { const m = localStorage.getItem("milly-dmmode2"); if (["m5", "m15", "m10", "base"].includes(m)) S.dmMode = m; } catch (e) { }
+  try { const m = localStorage.getItem("milly-dmmode2"); if (["m5", "m15", "m10", "m60", "base"].includes(m)) S.dmMode = m; } catch (e) { }
   try { Object.assign(S.layers, JSON.parse(localStorage.getItem("milly-v3-layers") || "{}")); } catch (e) { }
   const LAYERS = [["redraw", "Map line", "#ffffff"], ["band", "Range band", C.blue], ["walls", "Walls and flip", C.amber], ["vwap", "VWAP", VIOLET],
     ["path", "08:00 path after redraw", "#9a9aa2"], ["levels", "ON / PD levels", C.dim], ["or", "Opening range", C.dim], ["gamma", "0DTE gamma strip", C.amber], ["r935", "09:35 redraw", "#ffa94d"], ["mirror", "Mirror day", "#f6758c"], ["gap", "Gap fill", C.amber]];
@@ -2279,7 +2452,7 @@ window.MillyClassic = (() => {
     return { hi, lo, range: hi - lo, hiT: bars.find(b => b[2] === hi)[0], loT: bars.find(b => b[3] === lo)[0] };
   }
   function renderKpis(d, r, bars) {
-    const m = (d.markets || {}).SPX || {}, vix = d.vix || {}, dm = d.daymap || {}, g = dm.gamma || {}, st = sessionStats(bars);
+    const m = (d.markets || {}).SPX || {}, vix = d.vix || {}, dm = d.daymap || {}, g = R.gammaAt(d, r.asOf) || {}, st = sessionStats(bars);
     const px = r.price ?? m.last, v = vix.VIX || {}, v1 = vix.VIX1D || {};
     const gen = R.etSeconds(d.generated), stale = r.freshness.filter(x => !x.ok && !x.soft);
     const card = (k, val, dd, sp = "") => `<div class="kpi"><div class="k">${k}</div><div class="v">${val}</div><div class="d">${dd || "&nbsp;"}</div>${sp}</div>`;
@@ -2291,7 +2464,7 @@ window.MillyClassic = (() => {
     $("kpis").innerHTML = [
       card("SPX", px == null ? NA : fmt(px, 2), `${chipD(m.change_pct)} <span>on the day</span>`, ksp(closes, (m.change_pct || 0) >= 0 ? C.up : C.down)),
       card("VIX", v.last == null ? NA : fmt(v.last, 2), `${chipD(v.change_pct)} <span>1D ${v1.last == null ? "n/a" : fmt(v1.last, 2)}</span>`),
-      card("SPX net gamma", g.total_text ? esc(g.total_text.replace(" per 1% move", "")) : NA, g.regime ? `<span class="chip ${g.regime === "negative" ? "amber" : "blue"}">${esc(g.regime)} γ</span>` : ""),
+      card("SPX net gamma", g.total_text ? esc(g.total_text.replace(" per 1% move", "")) : NA, g.regime ? `<span class="chip ${g.regime === "negative" ? "amber" : "blue"}">${esc(g.regime)} γ</span><span title="${esc(R.gammaSrc(g))}">${g.live ? "live" : "08:00"}</span>` : ""),
       card("Range so far", st ? `${fmt(st.range, 1)}` : NA, pct != null ? `<div style="flex:1"><div class="prog"><i class="${pct > 1 ? "over" : ""}" style="width:${Math.min(100, pct * 100).toFixed(0)}%"></i></div></div><span>${fmt(pct * 100)}% of ~${fmt(dm.range_pts)}</span>` : "expected range not available"),
       card("Rule read", `<span class="${biasCls(r.bias)}">${esc(r.bias)}</span>`, `<span>${esc(r.condition)}${r.setup !== "None" ? " · " + esc(r.setup) : ""}</span>`),
       card(`<i class="dot ${freshDot} ${D.live && freshDot === "ok" ? "pulse" : ""}"></i>Data${(() => { const src = Object.entries((d.bot || {}).sources || {}); return src.length ? `<span class="kfeeds" title="${esc(src.map(([k, v]) => k + ": " + v).join(", "))}">Feeds ${src.filter(x => x[1] === "ok").length}/${src.length}</span>` : ""; })()}`, D.live ? (stale.length ? "Stale" : "Live") : "Offline", `<span>${gen ? hm(gen) + " ET" : "time n/a"}, ${esc(d.market || "n/a")}</span>`),
@@ -2300,7 +2473,7 @@ window.MillyClassic = (() => {
   }
 
   function renderRead(d, r) {
-    const g = (d.daymap || {}).gamma || {}, li = (xs, cls) => `<ul class="ev ${cls}">${xs.length ? xs.slice(0, 3).map(x => `<li>${esc(x)}</li>`).join("") : '<li class="none">None</li>'}</ul>`;
+    const g = R.gammaAt(d, r.asOf) || {}, li = (xs, cls) => `<ul class="ev ${cls}">${xs.length ? xs.slice(0, 3).map(x => `<li>${esc(x)}</li>`).join("") : '<li class="none">None</li>'}</ul>`;
     const ev = r.bias === "No Bias"
       ? `<div class="sub">Bullish</div>${li(r.bullEv, "bull")}<div class="sub">Bearish</div>${li(r.bearEv, "bear")}`
       : `<div class="sub">Supporting</div>${li(r.support, "for")}<div class="sub">Against</div>${li(r.against, "against")}`;
@@ -2323,7 +2496,7 @@ window.MillyClassic = (() => {
       (items.length ? `<div class="alerts">${items.slice(0, 4).map(a => `<div class="al ${a.hot ? "hot" : ""}"><b>${esc(a.title)}</b><span class="t">${esc(a.t || "")}</span><p>${esc(a.body)}</p></div>`).join("")}</div>` : `<p class="empty">No alerts yet today</p>`);
   }
   function allLevels(d, r) {
-    const dm = d.daymap || {}, g = dm.gamma || {}, L = [];
+    const dm = d.daymap || {}, g = R.gammaAt(d, r.asOf) || {}, L = [];
     const short = { "overnight high": "ON high", "overnight low": "ON low", "prior-day high": "PDH", "prior-day low": "PDL" };
     (dm.levels || []).forEach(([p, nm, pct]) => L.push({ p, t: short[nm] || nm, k: "levels", c: C.dim, note: pct != null ? `${pct}% revisit` : "" }));
     if (g.call_wall != null) L.push({ p: g.call_wall, t: "Call wall", k: "walls", c: C.amber });
@@ -2334,7 +2507,7 @@ window.MillyClassic = (() => {
     return L;
   }
   function renderLevels(d, r) {
-    const L = allLevels(d, r).slice().sort((a, b) => b.p - a.p), px = r.price, g = (d.daymap || {}).gamma || {};
+    const L = allLevels(d, r).slice().sort((a, b) => b.p - a.p), px = r.price, g = R.gammaAt(d, r.asOf) || {};
     const rows = []; let placed = false;
     const spot = () => `<div class="rw spot"><span class="l">SPX last</span><span class="p">${f(px, 2)}</span><span class="x"></span></div>`;
     L.forEach(l => { if (!placed && px != null && l.p < px) { rows.push(spot()); placed = true; }
@@ -2362,10 +2535,11 @@ window.MillyClassic = (() => {
     ser.bandHi = chart.addLineSeries({ color: "rgba(34,211,238,.40)", lineWidth: 1, ...own });
     ser.bandLo = chart.addLineSeries({ color: "rgba(34,211,238,.40)", lineWidth: 1, ...own });
     ser.alt = chart.addLineSeries({ color: "rgba(230,233,238,.45)", lineWidth: 1, lineStyle: 2, ...own });
-    ser.main = chart.addLineSeries({ color: "#e8fbff", lineWidth: 2, ...own });
+    const ownLine = { ...own, autoscaleInfoProvider: orig => orig() };
+    ser.main = chart.addLineSeries({ color: "#e8fbff", lineWidth: 2, ...ownLine });
     ser.r935 = chart.addLineSeries({ color: "rgba(255,169,77,.6)", lineWidth: 1, lineStyle: 2, ...own });
     ser.mirror = chart.addLineSeries({ color: "rgba(246,117,140,.45)", lineWidth: 1, lineStyle: 1, ...own });
-    ser.future = chart.addLineSeries({ color: "rgba(165,243,252,.45)", lineWidth: 2, ...own });
+    ser.future = chart.addLineSeries({ color: "rgba(165,243,252,.75)", lineWidth: 2, lineStyle: 2, ...ownLine });
     ser.vwap = chart.addLineSeries({ color: VIOLET, lineWidth: 1.5, ...own, lastValueVisible: true, title: "VWAP", autoscaleInfoProvider: () => null });
     candle = chart.addCandlestickSeries({ upColor: "#34d399", downColor: "#fb7185", borderUpColor: "#34d399", borderDownColor: "#fb7185", wickUpColor: "#34d399", wickDownColor: "#fb7185",
       priceLineColor: C.ink, priceLineStyle: 2, priceFormat: { type: "price", precision: 2, minMove: .01 } });
@@ -2382,7 +2556,7 @@ window.MillyClassic = (() => {
   const agg = (bars, tf) => {
     if (tf === 1) return bars;
     const out = [];
-    for (const b of bars) { const t = Math.floor(b[0] / (tf * 60)) * tf * 60, o = out[out.length - 1];
+    for (const b of bars) { const off = tf === 60 ? 1800 : 0, t = Math.floor((b[0] - off) / (tf * 60)) * tf * 60 + off, o = out[out.length - 1];
       if (o && o[0] === t) { o[2] = Math.max(o[2], b[2]); o[3] = Math.min(o[3], b[3]); o[4] = b[4]; } else out.push([t, b[1], b[2], b[3], b[4]]); }
     return out;
   };
@@ -2394,7 +2568,7 @@ window.MillyClassic = (() => {
     const bl = interp(dm.band, tt, 1), bh = interp(dm.band, tt, 2), vw = drawState.vwMap.get(tt) ?? drawState.vwMap.get(b ? b[0] : -1);
     const ch = b ? b[4] - b[1] : null, cls = ch == null ? "" : ch >= 0 ? "up" : "down";
     const it = (k, v, c = "") => `<span class="lg">${k} <b class="${c}">${v}</b></span>`;
-    $("mlegend").innerHTML = it("SPX " + (S.tf === 1 ? "1m" : "5m"), hm(tt) + " ET") +
+    $("mlegend").innerHTML = it("SPX " + (S.tf === 1 ? "1m" : S.tf === 60 ? "1h" : "5m"), hm(tt) + " ET") +
       (b ? it("O", fmt(b[1], 2), cls) + it("H", fmt(b[2], 2), cls) + it("L", fmt(b[3], 2), cls) + it("C", fmt(b[4], 2), cls) : "") +
       (lineV != null ? it(main.name, fmt(lineV, 1)) : "") + (bl != null ? it("Band", `${fmt(bl, 0)}–${fmt(bh, 0)}`) : "") +
       (vw != null && S.layers.vwap ? `<span class="lg" style="color:${VIOLET}">VWAP <b style="color:${VIOLET}">${fmt(vw, 1)}</b></span>` : "");
@@ -2409,8 +2583,8 @@ window.MillyClassic = (() => {
     else { el.classList.add("fs"); document.body.classList.add("noscroll"); }
   }
   function sessionRange(dayN) { return { from: dayN * 86400 + 9 * 3600 + 30 * 60, to: dayN * 86400 + 16 * 3600 - S.tf * 60 }; }
-  function showLast(min) { if (!chart || !drawState || !drawState.tfBars.length) return; const N = drawState.tfBars.length - 1, k = Math.max(5, Math.round(min / S.tf));
-    chart.timeScale().setVisibleLogicalRange({ from: Math.max(-0.5, N - k + 0.5), to: N + 2 }); }
+  function showLast(min, ahead = 0) { if (!chart || !drawState || !drawState.tfBars.length) return; const N = drawState.tfBars.length - 1, k = Math.max(5, Math.round(min / S.tf));
+    chart.timeScale().setVisibleLogicalRange({ from: Math.max(-0.5, N - k + 0.5), to: N + Math.max(2, Math.min(drawState.left || 0, Math.round(ahead / S.tf))) }); }
   function showSession() { if (!chart || !drawState || !drawState.tfBars.length) return;
     try { chart.timeScale().setVisibleRange(sessionRange(Math.floor(drawState.tfBars[0][0] / 86400))); } catch (e) { chart.timeScale().fitContent(); } }
   function renderMap(d, r) {
@@ -2420,12 +2594,15 @@ window.MillyClassic = (() => {
     const tfBars = agg(bars, S.tf);
     const wsp = []; if (dayN != null) for (let t = (tfBars.length ? tfBars[tfBars.length - 1][0] : dayN * 86400 + 34200) + S.tf * 60; t < dayN * 86400 + 57600; t += S.tf * 60) wsp.push({ time: t });
     candle.setData(tfBars.map(b => ({ time: b[0], open: b[1], high: b[2], low: b[3], close: b[4] })).concat(wsp));
-    const step = S.tf * 60, onGrid = p => p.time % step === 0;
+    const step = S.tf * 60, off = S.tf === 60 ? 1800 : 0, onGrid = p => (p.time - off) % step === 0;
     const line = (s, pts, on) => s.setData(on ? pts.filter(onGrid) : []);
     const grid = pts => { const q = (pts || []).filter((p, i, a) => i === 0 || p[0] > a[i - 1][0]); if (q.length < 2) return []; const o = [];
-      for (let t = Math.ceil(q[0][0] / step) * step; t <= q[q.length - 1][0]; t += step) { const v = interp(q, t); if (v != null) o.push({ time: t, value: v }); } return o; };
+      for (let t = Math.ceil((q[0][0] - off) / step) * step + off; t <= q[q.length - 1][0]; t += step) { const v = interp(q, t); if (v != null) o.push({ time: t, value: v }); } return o; };
     const made = x => x && x.made && madeT(dayN, x.made) <= asOf;
     const modes = (dm && dm.modes) || {}, mr = S.dmMode !== "base" && made(modes[S.dmMode]) && modes[S.dmMode].path ? modes[S.dmMode] : null;
+    $("lineSeg").querySelectorAll("button").forEach(b => { const m = b.dataset.mode, ok = m === "base" ? !!(dm && dm.path) : made(modes[m]) && !!modes[m].path, on = m === S.dmMode;
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); b.classList.toggle("wait", !ok);
+      b.title = ok ? (m === "base" ? "Made before the open" : `Made ${modes[m].made} ET`) : !dm ? "No map for this day" : m === "base" ? "Not available" : "Not available yet, the 10:00 redraw is shown when there is one"; });
     const rd = S.dmMode === "base" ? null : mr || (dm && dm.redraw && dm.redraw.path && made(dm.redraw) ? dm.redraw : null);
     const mainLine = dm ? (rd ? { name: (rd.label || rd.made + " redraw"), path: rd.path, band: rd.band } : { name: "08:00 path", path: dm.path || [], band: dm.band }) : null;
     line(ser.r935, dm && dm.redraw935 && made(dm.redraw935) ? (dm.redraw935.path ? dm.redraw935.path.map(p => ({ time: p[0], value: p[1] })) : grid(dm.redraw935.points)) : [], L.r935);
@@ -2452,14 +2629,14 @@ window.MillyClassic = (() => {
       ser.plines.push(candle.createPriceLine({ price: l.p, color: amber ? C.amber : "rgba(138,147,160,.5)", lineWidth: 1, lineStyle: amber ? (st[2] || 0) : 2,
         axisLabelVisible: i === 0, title: i === 0 ? gr.m.map(x => (LVL[x.t] || [x.t])[0]).join("/") : "",
         axisLabelColor: gAmber ? "#3a2f17" : "#262c35", axisLabelTextColor: gAmber ? C.amber : C.ink })); }));
-    const g = dm && dm.gamma || {};
+    const g = R.gammaAt(d, asOf) || {};
     const vwLast = vw.length ? vw[vw.length - 1].spx : null;
     const named = lv.concat(L.vwap && vwLast != null ? [{ p: vwLast, t: "VWAP", k: "vwap" }] : []);
     if (L.gap && dm && dm.gap_fill != null) ser.plines.push(candle.createPriceLine({ price: dm.gap_fill, title: "GAP", color: "rgba(245,185,66,.7)", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, axisLabelColor: "#3a2f17", axisLabelTextColor: C.amber }));
     mapDetails(dm, stale, mainLine);
-    drawState = { named, or: L.or ? r.or : null, orbs: L.gamma ? (g.orbs || []) : [], band: L.band && mainLine ? mainLine.band : null, bars, tfBars, mainLine, vwMap: new Map(vw.map(v => [v.t, v.spx])) };
+    drawState = { named, or: L.or ? r.or : null, orbs: L.gamma ? (g.orbs || []) : [], band: L.band && mainLine ? mainLine.band : null, bars, tfBars, mainLine, left: wsp.length, vwMap: new Map(vw.map(v => [v.t, v.spx])) };
     $("gstrip").classList.toggle("on", L.gamma && (g.orbs || []).length > 0);
-    if (S.fitNext || S.lastTf !== S.tf) { if (S.tf === 1) showLast(90); else { const fit = Math.floor((chart.timeScale().width() || $("map").clientWidth - 70) / 11); if (fit < 78) showLast(fit * 5); else showSession(); }   S.fitNext = false; S.lastTf = S.tf; }
+    if (S.fitNext || S.lastTf !== S.tf) { if (S.tf === 1) { const wide = $("map").clientWidth > 600; showLast(wide ? 75 : 40, wide ? 60 : 30); } else if (S.tf === 60) showSession(); else { const fit = Math.floor((chart.timeScale().width() || $("map").clientWidth - 70) / 11); if (fit < 78) showLast(fit * 3, fit * 2); else showSession(); }   S.fitNext = false; S.lastTf = S.tf; }
     requestAnimationFrame(drawOverlay); mlegend(null);
     const leg = [];
     if (!dm) leg.push("Day map not available for this day");
@@ -2547,7 +2724,7 @@ window.MillyClassic = (() => {
   }
   function renderDealer(d, r) {
     const dm = d.daymap || {}, tabs = ["SPX", "SPY", "QQQ", "IWM"], tk = S.dtab || "SPX";
-    const g = tk === "SPX" ? dm.gamma : (d.gex || {})[tk];
+    const g = tk === "SPX" ? R.gammaAt(d, r.asOf) : (d.gex || {})[tk];
     const rows = tk === "SPX" ? (g && g.orbs) || [] : ((g && g.profile) || []).map(p => [p[0], p[1]]);
     const spot = tk === "SPX" ? r.price : g && (g.spot ?? ((d.markets || {})[tk] || {}).last), ex = extremes(rows);
     const net = g ? (tk === "SPX" ? g.total_text : (g.read || {}).total_text || (money(g.total) ? money(g.total) + " per 1% move" : null)) : null;
@@ -2557,6 +2734,7 @@ window.MillyClassic = (() => {
     if (!g) { $("dealerBody").innerHTML = `<p class="empty">No gamma data for ${tk}</p>`; return; }
     $("dealerBody").innerHTML = `<div class="rows">
         <div class="rw"><span class="l">Regime</span><span class="p ${g.regime === "negative" ? "amber" : "blue"}">${esc(g.regime || "—")}</span></div>
+        ${tk === "SPX" ? `<div class="rw"><span class="l">Source</span><span class="p">${esc(R.gammaSrc(g))}</span></div>` : ""}
         <div class="rw"><span class="l">Net gamma</span><span class="p">${esc((net || "—").replace(" per 1% move", "")) }</span></div>
         <div class="rw"><span class="l">Largest −γ / +γ</span><span class="p">${ex.low ? fmt(ex.low[0]) : "—"} / ${ex.pos ? fmt(ex.pos[0]) : "—"}</span></div>
         <div class="rw"><span class="l">0DTE share</span><span class="p">${tk === "SPX" || g.expiring_today == null ? "—" : Math.round(g.expiring_today * 100) + "%"}</span></div></div>
@@ -2587,7 +2765,7 @@ window.MillyClassic = (() => {
   }
 
   function renderIntel(d, r) {
-    const dm = d.daymap || {}, g = dm.gamma || {}, bars = drawState ? drawState.bars : [], st = sessionStats(bars), vix = d.vix || {}, or = r.or;
+    const dm = d.daymap || {}, g = R.gammaAt(d, r.asOf) || {}, bars = drawState ? drawState.bars : [], st = sessionStats(bars), vix = d.vix || {}, or = r.or;
     const spy = ((d.markets || {}).SPY || {}).bars || [], vw = R.vwapSeries(spy.filter(b => b[0] < r.asOf), bars), vm = new Map(vw.map(q => [q.t, q.spx]));
     let crosses = 0, side = 0, lastX = null;
     bars.forEach(b => { const w = vm.get(b[0]); if (w == null) return; const s = Math.sign(b[4] - w); if (side && s && s !== side) { crosses++; lastX = b[0]; } if (s) side = s; });
@@ -2674,21 +2852,21 @@ window.MillyClassic = (() => {
     if (false) { document.querySelectorAll(".tochart").forEach(a => a.onclick = e => { e.preventDefault(); try { const p = JSON.parse(localStorage.getItem("milly-chartpage") || "{}"); p.sym = a.dataset.s; localStorage.setItem("milly-chartpage", JSON.stringify(p)); } catch (x) { } location.hash = "chart"; location.reload(); }); }
     if (view === "chart" && S.data) requestAnimationFrame(() => window.MillyChartPage.render(S.data));
     if ((view === "gamma" || view === "results") && S.data) requestAnimationFrame(() => { try { window.MillyHistory[view === "gamma" ? "renderGamma" : "renderResults"](S.data); } catch (e) { console.error(e); } });
-    if (view === "web" && !$("webframe").src) $("webframe").src = "../web.html?embed=1";
+    if (view === "web" && !$("webframe").src) $("webframe").src = "web.html?embed=1";
     if (anchor && view === "desk") { const t = $(anchor); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); } else scrollTo({ top: 0 });
   }
   document.querySelectorAll(".side a[data-view]").forEach(a => a.onclick = ev => { ev.preventDefault(); show(a.dataset.view, a.dataset.anchor); history.replaceState(null, "", a.getAttribute("href")); });
   $("collapse").onclick = () => { $("shell").classList.toggle("collapsed"); try { localStorage.setItem("milly-v3-side", $("shell").classList.contains("collapsed") ? "1" : ""); } catch (e) { } };
   try { if (localStorage.getItem("milly-v3-side")) $("shell").classList.add("collapsed"); } catch (e) { }
   function renderLayers() {
-    $("layers").innerHTML = `<div class="mrow"><span>Main line</span>${["base", "m15", "m10", "m5"].map(m => `<button data-mode="${m}" class="${S.dmMode === m ? "on" : ""}">${m === "base" ? "08:00" : m.slice(1) + "m"}</button>`).join("")}</div>` + LAYERS.map(([k, nm, c]) => `<button role="menuitemcheckbox" data-k="${k}" class="${S.layers[k] ? "on" : ""}" aria-checked="${S.layers[k]}"><i style="background:${c}"></i>${nm}<span class="ck">${S.layers[k] ? "✓" : ""}</span></button>`).join("");
-    $("layers").querySelectorAll("button[data-mode]").forEach(b => b.onclick = e => { e.stopPropagation(); S.dmMode = b.dataset.mode; try { localStorage.setItem("milly-dmmode2", S.dmMode); } catch (x) { } renderLayers(); renderDesk(); });
+    $("layers").innerHTML = `` + LAYERS.map(([k, nm, c]) => `<button role="menuitemcheckbox" data-k="${k}" class="${S.layers[k] ? "on" : ""}" aria-checked="${S.layers[k]}"><i style="background:${c}"></i>${nm}<span class="ck">${S.layers[k] ? "✓" : ""}</span></button>`).join("");
     $("layers").querySelectorAll("button[data-k]").forEach(b => b.onclick = () => { S.layers[b.dataset.k] = !S.layers[b.dataset.k];
       try { localStorage.setItem("milly-v3-layers", JSON.stringify(S.layers)); } catch (e) { } renderLayers(); renderDesk(); });
   }
   $("layersBtn").onclick = e => { e.stopPropagation(); const p = $("layers"), o = p.hidden; p.hidden = !o; $("layersBtn").setAttribute("aria-expanded", o); };
   document.addEventListener("click", e => { if (!e.target.closest(".menu")) { $("layers").hidden = true; $("layersBtn").setAttribute("aria-expanded", false); } });
   $("tf").querySelectorAll("button").forEach(b => b.onclick = () => { S.tf = +b.dataset.tf; $("tf").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); renderDesk(); });
+  $("lineSeg").querySelectorAll("button").forEach(b => b.onclick = () => { S.dmMode = b.dataset.mode; S.layers.redraw = true; S.fitNext = true; try { localStorage.setItem("milly-dmmode2", S.dmMode); } catch (x) { } renderLayers(); renderDesk(); });
   $("fit").onclick = () => showSession();
   $("zin").onclick = () => zoom(.7); $("zout").onclick = () => zoom(1.4); $("zreset").onclick = resetView; $("fsbtn").onclick = toggleFull;
   document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) $("daymap").classList.remove("fs"); requestAnimationFrame(drawOverlay); });
@@ -2705,11 +2883,13 @@ window.MillyClassic = (() => {
     if (S.follow || S.asOf == null) S.asOf = lastT();
     const r = R.evaluate(d, readOpts()); S.read = r;
     renderMap(d, r); renderKpis(d, r, drawState.bars); renderRead(d, r); renderAlerts(d, r); renderLevels(d, r); renderDealer(d, r); renderFlow(d, r); renderIntel(d, r);
+    window.MillyConfluence.render(S.data, S.asOf);
     const ts = minuteList(), i = ts.indexOf(S.asOf);
     $("scrub").max = Math.max(0, ts.length - 1); $("scrub").value = i < 0 ? ts.length - 1 : i;
     $("scrubTime").textContent = S.asOf ? hm(S.asOf - 60) + " ET" : "–";
     renderJournal();
   }
+  ["confl", "confl2"].forEach(id => window.MillyConfluence.mount($(id)));
   function renderAll() {
     const d = S.data;
     const fresh = R.replay(d), have = new Set(S.journal.map(e => e.t));
