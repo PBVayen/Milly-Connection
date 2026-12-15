@@ -2425,11 +2425,11 @@ window.MillyClassic = (() => {
   const VIOLET = "#a78bfa";
 
   const S = { data: null, asOf: null, follow: true, tf: 5, journal: [], view: "desk", read: null, open: new Set(),
-    layers: { redraw: true, band: true, walls: true, vwap: true, path: false, levels: false, or: false, gamma: false, r935: false, mirror: false, gap: false }, fitMap: false, dmMode: "m5" };
+    layers: { redraw: true, dots: true, band: true, walls: true, vwap: true, path: false, levels: false, or: false, gamma: false, r935: false, mirror: false, gap: false }, fitMap: false, dmMode: "m5" };
   try { const m = localStorage.getItem("milly-dmmode2"); if (["m5", "m15", "m10", "m60", "base"].includes(m)) S.dmMode = m; } catch (e) { }
   try { Object.assign(S.layers, JSON.parse(localStorage.getItem("milly-v3-layers") || "{}")); } catch (e) { }
   const LAYERS = [["redraw", "Map line", "#ffffff"], ["band", "Range band", C.blue], ["walls", "Walls and flip", C.amber], ["vwap", "VWAP", VIOLET],
-    ["path", "08:00 path after redraw", "#9a9aa2"], ["levels", "ON / PD levels", C.dim], ["or", "Opening range", C.dim], ["gamma", "0DTE gamma strip", C.amber], ["r935", "09:35 redraw", "#ffa94d"], ["mirror", "Mirror day", "#f6758c"], ["gap", "Gap fill", C.amber]];
+    ["dots", "Turn times and prices", "#a5f3fc"], ["path", "08:00 path after redraw", "#9a9aa2"], ["levels", "ON / PD levels", C.dim], ["or", "Opening range", C.dim], ["gamma", "0DTE gamma strip", C.amber], ["r935", "09:35 redraw", "#ffa94d"], ["mirror", "Mirror day", "#f6758c"], ["gap", "Gap fill", C.amber]];
 
   function etNow() {
     const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
@@ -2604,7 +2604,7 @@ window.MillyClassic = (() => {
       b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); b.classList.toggle("wait", !ok);
       b.title = ok ? (m === "base" ? "Made before the open" : `Made ${modes[m].made} ET`) : !dm ? "No map for this day" : m === "base" ? "Not available" : "Not available yet, the 10:00 redraw is shown when there is one"; });
     const rd = S.dmMode === "base" ? null : mr || (dm && dm.redraw && dm.redraw.path && made(dm.redraw) ? dm.redraw : null);
-    const mainLine = dm ? (rd ? { name: (rd.label || rd.made + " redraw"), path: rd.path, band: rd.band } : { name: "08:00 path", path: dm.path || [], band: dm.band }) : null;
+    const mainLine = dm ? (rd ? { name: (rd.label || rd.made + " redraw"), path: rd.path, band: rd.band, points: rd.points } : { name: "08:00 path", path: dm.path || [], band: dm.band, points: dm.points }) : null;
     line(ser.r935, dm && dm.redraw935 && made(dm.redraw935) ? (dm.redraw935.path ? dm.redraw935.path.map(p => ({ time: p[0], value: p[1] })) : grid(dm.redraw935.points)) : [], L.r935);
     line(ser.mirror, dm ? grid(dm.alt_points) : [], L.mirror);
     const mb = (mainLine && mainLine.band) || [], outside = b => { const lo = interp(mb, b[0], 1), hi = interp(mb, b[0], 2); return lo == null ? 0 : b[4] > hi ? 1 : b[4] < lo ? -1 : 0; };
@@ -2613,6 +2613,7 @@ window.MillyClassic = (() => {
     const lastBarT = tfBars.length ? tfBars[tfBars.length - 1][0] : -Infinity, mlp = mainLine ? mainLine.path.map(p => ({ time: p[0], value: p[1] })) : [];
     const cut = mlp.findIndex(p => p.time > lastBarT);
     line(ser.main, cut < 0 ? mlp : mlp.slice(0, Math.max(1, cut + 0)).concat(cut > 0 ? [{ time: lastBarT, value: interp(mainLine.path, lastBarT) }] : []).filter((p, i, a) => i === 0 || p.time > a[i - 1].time), L.redraw && !!mainLine);
+    ser.future.applyOptions({ color: S.tf === 60 ? "rgba(0,0,0,0)" : "rgba(165,243,252,.75)" });
     line(ser.future, cut < 0 ? [] : [{ time: Math.max(lastBarT, mlp[0].time), value: interp(mainLine.path, Math.max(lastBarT, mlp[0].time)) }].concat(mlp.slice(cut)).filter((p, i, a) => p.value != null && (i === 0 || p.time > a[i - 1].time)), L.redraw && !!mainLine);
     const prior = mr ? (dm.redraw && dm.redraw.path && made(dm.redraw) ? dm.redraw.path : dm.path) : (rd ? dm.path : null);
     line(ser.alt, prior ? prior.map(p => ({ time: p[0], value: p[1] })) : [], !!prior && (L.path || !!mr));
@@ -2634,7 +2635,7 @@ window.MillyClassic = (() => {
     const named = lv.concat(L.vwap && vwLast != null ? [{ p: vwLast, t: "VWAP", k: "vwap" }] : []);
     if (L.gap && dm && dm.gap_fill != null) ser.plines.push(candle.createPriceLine({ price: dm.gap_fill, title: "GAP", color: "rgba(245,185,66,.7)", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, axisLabelColor: "#3a2f17", axisLabelTextColor: C.amber }));
     mapDetails(dm, stale, mainLine);
-    drawState = { named, or: L.or ? r.or : null, orbs: L.gamma ? (g.orbs || []) : [], band: L.band && mainLine ? mainLine.band : null, bars, tfBars, mainLine, left: wsp.length, vwMap: new Map(vw.map(v => [v.t, v.spx])) };
+    drawState = { named, or: L.or ? r.or : null, orbs: L.gamma ? (g.orbs || []) : [], band: L.band && mainLine ? mainLine.band : null, bars, tfBars, mainLine, step, off, dots: L.redraw && L.dots && mainLine ? (mainLine.points || []).filter(q => !/^[NO]/i.test(q[2] || "")) : [], left: wsp.length, vwMap: new Map(vw.map(v => [v.t, v.spx])) };
     $("gstrip").classList.toggle("on", L.gamma && (g.orbs || []).length > 0);
     if (S.fitNext || S.lastTf !== S.tf) { if (S.tf === 1) { const wide = $("map").clientWidth > 600; showLast(wide ? 75 : 40, wide ? 60 : 30); } else if (S.tf === 60) showSession(); else { const fit = Math.floor((chart.timeScale().width() || $("map").clientWidth - 70) / 11); if (fit < 78) showLast(fit * 3, fit * 2); else showSession(); }   S.fitNext = false; S.lastTf = S.tf; }
     requestAnimationFrame(drawOverlay); mlegend(null);
@@ -2667,6 +2668,28 @@ window.MillyClassic = (() => {
   function sizeCanvas(cv, W, H) { const dpr = window.devicePixelRatio || 1;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.height = H + "px"; }
     const x = cv.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H); return x; }
+  function drawTurns(x, ts, Y, pw, ph) {
+    const { dots, step, off, tfBars, mainLine } = drawState;
+    const last = tfBars.length ? tfBars[tfBars.length - 1][0] : -Infinity, boxes = [];
+    const X = t => { const a = Math.floor((t - off) / step) * step + off, x0 = ts.timeToCoordinate(a); if (x0 == null || t === a) return x0;
+      const x1 = ts.timeToCoordinate(a + step); return x0 + (x1 == null ? ts.options().barSpacing : x1 - x0) * (t - a) / step; };
+    if (S.tf === 60 && S.layers.redraw && mainLine && last > 0) {
+      const v0 = interp(mainLine.path, last), pts = (v0 == null ? [] : [[last, v0]]).concat(mainLine.path.filter(q => q[0] > last)).map(q => [X(q[0]), Y(q[1])]).filter(q => q[0] != null && q[1] != null);
+      x.save(); x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.setLineDash([4, 4]); x.lineWidth = 2; x.strokeStyle = "rgba(165,243,252,.75)"; x.stroke(); x.restore();
+    }
+    if (!dots || !dots.length) return;
+    x.font = `600 11px ${MONO}`; x.textBaseline = "middle";
+    dots.forEach(([t, p, k]) => { const px = X(t), py = Y(p); if (px == null || py == null || px < 0 || px > pw + 1 || py < 0 || py > ph) return;
+      const ahead = t > last;
+      x.beginPath(); x.arc(px, py, ahead ? 4 : 3, 0, 7); x.fillStyle = ahead ? "#a5f3fc" : "rgba(165,243,252,.35)"; x.fill();
+      if (!ahead) return;
+      x.lineWidth = 1.5; x.strokeStyle = "#0a0d16"; x.stroke();
+      const txt = `~${hm(Math.round(t / 300) * 300)}  ${fmt(p)}`, w = x.measureText(txt).width + 12, h = 18, up = /^h/i.test(k);
+      const bx = Math.max(2, Math.min(pw - w - 2, px - w / 2)), hit = y => boxes.some(b => bx < b[0] + b[2] && bx + w > b[0] && y < b[1] + h && y + h > b[1]);
+      const by = [up ? py - h - 8 : py + 8, up ? py + 8 : py - h - 8].find(y => y >= 2 && y + h <= ph - 2 && !hit(y)); if (by == null) return;
+      boxes.push([bx, by, w]);
+      x.fillStyle = "rgba(10,13,22,.85)"; x.fillRect(bx, by, w, h); x.fillStyle = "#a5f3fc"; x.fillText(txt, bx + 6, by + h / 2 + .5); });
+  }
   function drawOverlay() {
     if (!drawState || !chart) return;
     const el = $("map"), W = el.clientWidth, H = el.clientHeight;
@@ -2685,6 +2708,7 @@ window.MillyClassic = (() => {
       const x0 = ts.timeToCoordinate(bars[0][0]), x1 = ts.timeToCoordinate(bars[bars.length - 1][0]), y0 = Y(or.hi), y1 = Y(or.lo);
       if (x0 != null && x1 != null && y0 != null && y1 != null) { x.fillStyle = "rgba(138,147,160,.06)"; x.fillRect(x0, y0, Math.max(1, x1 - x0), y1 - y0); }
     }
+    drawTurns(x, ts, Y, pw, ph);
     x.restore();
     const gs = $("gstrip"), gW = gs.classList.contains("on") ? (gs.clientWidth || 52) : 0, gx = sizeCanvas(gs, Math.max(gW, 1), H);
     if (gW && drawState.orbs.length) {
