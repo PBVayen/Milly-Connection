@@ -515,6 +515,10 @@ body::after { inset: -64px; opacity: .55;
 .linebar { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; font-size: 12px; color: var(--dim); }
 .linebar .seg button { min-width: 52px; } .linebar .seg button.wait { opacity: .45; }
 @media (max-width: 480px) { .linebar { gap: 8px; } .linebar .seg button { min-width: 0; padding: 4px 9px; } }
+.leftcol { display: grid; gap: 16px; min-width: 0; }
+.oddst .od { background: linear-gradient(rgba(var(--c), calc(var(--p) * .34)), rgba(var(--c), calc(var(--p) * .34))); color: var(--ink); }
+.oddst .dim { color: var(--dim); } .oddst .spotrow td { background: rgba(34,211,238,.08); font-weight: 600; }
+@media (max-width: 480px) { .oddst th, .oddst td { padding-left: 5px; padding-right: 5px; font-size: 12px; } }
 
 </style>
 <style>
@@ -786,6 +790,7 @@ details.more.card > summary { border: 0; background: none; padding: 0; font-size
 
     <section class="view on" id="view-desk">
       <div class="deskgrid">
+        <div class="leftcol">
         <div class="card chartcard" id="daymap">
           <div class="chead">
             <h2>SPX Day Map</h2><button class="info" type="button" id="dmInfo" aria-label="About this chart" data-tip=""></button>
@@ -803,6 +808,8 @@ details.more.card > summary { border: 0; background: none; padding: 0; font-size
           <div class="scrub"><span>Read as of</span><b class="mono" id="scrubTime">–</b>
             <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Read as of minute"><button class="seg1" id="scrubLatest" type="button">Latest</button></div>
           <p id="legend" hidden></p>
+        </div>
+        <div class="card" id="odds"></div>
         </div>
         <aside class="rail">
           <div class="card" id="readpanel"></div>
@@ -1105,7 +1112,36 @@ details.more.card > summary { border: 0; background: none; padding: 0; font-size
     return out;
   }
 
-  return { evaluate, replay, gammaAt, gammaSrc, vwapSeries, openingRange, outcomes, etSeconds, hhmm, THRESHOLDS: T };
+  const ODDS = {"15m":[0.31328,-0.74256,-2.92897,-0.99437,0.89964,1.57732,0.94932],"30m":[0.23933,-0.82647,-2.58353,-1.06015,0.60547,1.54467,0.99169],"60m":[-0.07616,-0.82796,-2.23828,-1.15284,0.56042,1.51222,0.946],"close":[-0.16984,-0.41463,-1.82613,-1.3336,-0.16147,1.28434,0.66032]};
+  const RV_SHAPE = [0.0927,0.1285,0.1527,0.1737,0.1897,0.2025,0.22,0.2323,0.2436,0.2548,0.2638,0.2717,0.2811,0.2895,0.2963,0.3031,0.3099,0.3158,0.3236,0.3291,0.3335,0.3402,0.3441,0.3497,0.3542,0.3588,0.3631,0.3668,0.3715,0.3745,0.3792,0.3823,0.3864,0.39,0.3925,0.3947,0.3973,0.4002,0.4034,0.4063,0.4081,0.4108,0.4145,0.417,0.4197,0.4226,0.4265,0.4283,0.4334,0.4357,0.4384,0.4406,0.4424,0.4451,0.454,0.4579,0.4624,0.465,0.4675,0.4701,0.4734,0.4774,0.4805,0.4835,0.4867,0.4887,0.492,0.4949,0.4976,0.4997,0.5026,0.5052,0.5085,0.5109,0.5154,0.5201,0.5261,0.535];
+  const WINDOWS = [["15m", 15], ["30m", 30], ["60m", 60], ["close", null]];
+  function touchChance(h, dist, left, rr) {
+    const n = WINDOWS.find(w => w[0] === h)[1], s = Math.min(8, dist / Math.sqrt(n == null ? left : n / 390)), k = ODDS[h];
+    const z = k[0] + k[1] * s + k[2] * Math.sqrt(s) + k[3] * Math.log(s + 0.05) + k[4] * left + k[5] * rr + k[6] * rr * s;
+    return 1 / (1 + Math.exp(-z));
+  }
+  function levelOdds(data, asOf) {
+    const dm = (data || {}).daymap || {}, day = asOf == null ? null : Math.floor(asOf / 86400), vx = ((data || {}).vix || {}).VIX || {};
+    const cutBars = s => ((((data || {}).markets || {})[s] || {}).bars || []).filter(b => b[0] < asOf && Math.floor(b[0] / 86400) === day && minOfDay(b[0]) >= T.OR_START && minOfDay(b[0]) < 960);
+    const spx = cutBars("SPX"), vix = dm.vix || (vx.last && vx.change_pct != null ? vx.last / (1 + vx.change_pct / 100) : null);
+    if (!spx.length) return { ok: false, why: "No SPX bars yet" };
+    const i = minOfDay(spx[spx.length - 1][0]) - 570 + 1;
+    if (i < 30) return { ok: false, why: "Starts at 10:00 ET" };
+    if (i > 360) return { ok: false, why: "Stops at 15:30 ET" };
+    if (!vix) return { ok: false, why: "Yesterday's VIX close is missing" };
+    if (spx.length < i * 0.9) return { ok: false, why: "Too many missing SPX bars" };
+    const dayMove = vix / 1587.45, px = spx[spx.length - 1][4], left = (390 - i) / 390;
+    let q = 0, last = spx[0][1]; for (const b of spx) { const r = Math.log(b[4] / last); q += r * r; last = b[4]; }
+    const x = i / 5 - 1, j = Math.max(0, Math.min(RV_SHAPE.length - 2, Math.floor(x))), shape = RV_SHAPE[j] + (RV_SHAPE[j + 1] - RV_SHAPE[j]) * Math.min(1, Math.max(0, x - j));
+    const rr = Math.log(Math.max(Math.sqrt(q), 1e-6) / (dayMove * shape)), vw = vwapSeries(cutBars("SPY"), spx), v = vw.length ? vw[vw.length - 1].spx : null;
+    const L = buildLevels(data, openingRange(spx), v, gammaAt(data, asOf)).map(l => ({ price: l.price, label: l.label }));
+    if (dm.gap_fill != null) L.push({ price: dm.gap_fill, label: "Prior close" });
+    const rows = L.map(l => ({ ...l, d: Math.abs(l.price / px - 1) / dayMove })).filter(l => l.d <= 2.5).sort((a, b) => b.price - a.price).map(l => ({ ...l, above: l.price >= px,
+      odds: WINDOWS.map(([h, n]) => n != null && i + n > 390 ? null : l.d < 0.001 ? 1 : touchChance(h, l.d, left, rr)) }));
+    return { ok: true, price: px, rows, rr, windows: WINDOWS.map(w => w[0]) };
+  }
+
+  return { evaluate, replay, levelOdds, touchChance, gammaAt, gammaSrc, vwapSeries, openingRange, outcomes, etSeconds, hhmm, THRESHOLDS: T };
 });
 
 </script>
@@ -2398,7 +2434,7 @@ window.MillyClassic = (() => {
     if (!input) return; const r = evaluate(input[0], cur, input[1]);
     panels.forEach(p => { const q = s => p.el.querySelector(s);
       p.el.querySelectorAll("[data-s]").forEach(b => { b.classList.toggle("on", b.dataset.s === cur); b.setAttribute("aria-pressed", b.dataset.s === cur); });
-      q(".cfhead").innerHTML = `<b class="${r.side === "call" ? "up" : r.side === "put" ? "down" : ""}">${word[r.side]}</b>${r.pct == null ? "" : ` <span class="mono">${r.pct}%</span>`}<small>${r.ok ? (r.side === "mixed" ? `${cur} · ${r.voting} factors voting, no clear side` : `${cur} · ${r.agree} of ${r.voting} voting factors agree`) : `${cur} · no bars for this session yet`}</small>`;
+      q(".cfhead").innerHTML = `<b class="${r.side === "call" ? "up" : r.side === "put" ? "down" : ""}">${word[r.side]}</b>${r.pct == null ? "" : ` <span class="mono">${r.pct}% agreement</span>`}<small>${r.ok ? (r.side === "mixed" ? `${cur} · ${r.voting} factors voting, no clear side` : `${cur} · ${r.agree} of ${r.voting} voting factors agree`) : `${cur} · no bars for this session yet`}</small>`;
       q(".cflist").innerHTML = r.factors.map(f => `<div class="cfrow ${cls(f.v)}"><span>${f.name}</span><i><u style="${f.v > 0 ? "left:50%" : "right:50%"};width:${Math.abs(f.v || 0) * 50}%"></u></i><em>${f.text}</em></div>`).join("");
       p.s.set(r.ok ? r : { ...r, factors: [] }); });
   }
@@ -2517,6 +2553,18 @@ window.MillyClassic = (() => {
 `;
   }
 
+  function renderOdds(d, r) {
+    const o = R.levelOdds(d, r.asOf), tip = "Chance that SPX trades at the level within each window, from distance, time left, yesterday's VIX close and how fast today is moving. On past days the 15m, 30m and 1h odds landed within about 1 point of what happened; odds to the close ran about 3 points high. It is the chance of reaching a level, not of bouncing there, and not a trade win rate. VWAP is treated as fixed at its current price.";
+    const head = `<div class="chead"><h2>Level Odds</h2><button class="info" type="button" aria-label="About level odds" data-tip="${esc(tip)}"></button><span class="sub2">chance of reaching it</span></div>`;
+    if (!o.ok) { $("odds").innerHTML = head + `<p class="empty">${esc(o.why)}</p>`; return; }
+    const up = o.rows.filter(x => x.above).slice(-5), dn = o.rows.filter(x => !x.above).slice(0, 5);
+    const pc = p => p == null ? "–" : p < 0.01 ? "<1%" : p > 0.99 ? ">99%" : Math.round(p * 100) + "%";
+    const row = x => `<tr><td class="l">${esc(x.label)}</td><td class="n">${f(x.price, 0)}</td><td class="n dim">${sgn(x.price - o.price, 0)}</td>${x.odds.map(p => `<td class="n od" style="--p:${p == null ? 0 : p.toFixed(3)};--c:${x.above ? "52,211,153" : "251,94,116"}">${pc(p)}</td>`).join("")}</tr>`;
+    const none = t => `<tr><td class="dim" colspan="7">${t}</td></tr>`;
+    $("odds").innerHTML = head + `<div class="tablewrap"><table class="dt oddst"><thead><tr><th>Level</th><th class="n">SPX</th><th class="n">Pts</th><th class="n">15m</th><th class="n">30m</th><th class="n">1h</th><th class="n">Close</th></tr></thead><tbody>
+      ${up.length ? up.map(row).join("") : none("No known level above in range")}<tr class="spotrow"><td>SPX last</td><td class="n">${f(o.price, 0)}</td><td colspan="5"></td></tr>${dn.length ? dn.map(row).join("") : none("No known level below in range")}</tbody></table></div>`;
+  }
+
   let chart = null, candle = null, ser = {}, drawState = null;
   const LVL = {
     "Call wall": ["CW", C.amber, 0], "Put wall": ["PW", C.amber, 0], "Gamma flip": ["FLIP", C.amber, 2], "PDH": ["PDH"], "PDL": ["PDL"], "ON high": ["ONH"], "ON low": ["ONL"],
@@ -2607,6 +2655,11 @@ window.MillyClassic = (() => {
     const mainLine = dm ? (rd ? { name: (rd.label || rd.made + " redraw"), path: rd.path, band: rd.band, points: rd.points } : { name: "08:00 path", path: dm.path || [], band: dm.band, points: dm.points }) : null;
     line(ser.r935, dm && dm.redraw935 && made(dm.redraw935) ? (dm.redraw935.path ? dm.redraw935.path.map(p => ({ time: p[0], value: p[1] })) : grid(dm.redraw935.points)) : [], L.r935);
     line(ser.mirror, dm ? grid(dm.alt_points) : [], L.mirror);
+    if (mainLine && mr && S.dmMode !== "m10" && mainLine.path.length) {
+      const [t0, p0] = mainLine.path[0], ease = t => Math.min(1, Math.max(0, (t - t0 - 1800) / 3600));
+      mainLine.path = mainLine.path.map(q => [q[0], p0 + (q[1] - p0) * ease(q[0]), ...q.slice(2)]);
+      mainLine.points = (mainLine.points || []).filter(q => q[0] >= t0 + 5400);
+    }
     const mb = (mainLine && mainLine.band) || [], outside = b => { const lo = interp(mb, b[0], 1), hi = interp(mb, b[0], 2); return lo == null ? 0 : b[4] > hi ? 1 : b[4] < lo ? -1 : 0; };
     const l3 = bars.slice(-3), stale = l3.length === 3 && outside(l3[0]) !== 0 && l3.every(b => outside(b) === outside(l3[0]));
     ser.main.applyOptions({ color: stale ? "rgba(150,152,170,.7)" : "#e8fbff", lineStyle: stale ? 2 : 0 });
@@ -2643,6 +2696,7 @@ window.MillyClassic = (() => {
     if (!dm) leg.push("Day map not available for this day");
     else {
       leg.push(rd ? `White line: ${esc(rd.made)} redraw` : `White line: 08:00 path${dm.redraw ? ` (the ${esc(dm.redraw.made)} redraw replaces it from ${esc(dm.redraw.made)})` : ""}`);
+      if (mr && S.dmMode !== "m10") leg.push("The first 30 to 90 minutes are drawn neutral on purpose: that stretch has no reliable direction");
       leg.push("thin blue lines: range band; dimmed white: map still ahead of the last candle");
       leg.push(g.flip == null ? "gamma flip not available, not drawn" : "");
       leg.push("VWAP computed here from SPY volume, scaled by SPX/SPY");
@@ -2906,7 +2960,7 @@ window.MillyClassic = (() => {
     const d = S.data; if (!d) return;
     if (S.follow || S.asOf == null) S.asOf = lastT();
     const r = R.evaluate(d, readOpts()); S.read = r;
-    renderMap(d, r); renderKpis(d, r, drawState.bars); renderRead(d, r); renderAlerts(d, r); renderLevels(d, r); renderDealer(d, r); renderFlow(d, r); renderIntel(d, r);
+    renderMap(d, r); renderKpis(d, r, drawState.bars); renderRead(d, r); renderAlerts(d, r); renderLevels(d, r); renderOdds(d, r); renderDealer(d, r); renderFlow(d, r); renderIntel(d, r);
     window.MillyConfluence.render(S.data, S.asOf);
     const ts = minuteList(), i = ts.indexOf(S.asOf);
     $("scrub").max = Math.max(0, ts.length - 1); $("scrub").value = i < 0 ? ts.length - 1 : i;
