@@ -519,6 +519,8 @@ body::after { inset: -64px; opacity: .55;
 .oddst .od { background: linear-gradient(rgba(var(--c), calc(var(--p) * .34)), rgba(var(--c), calc(var(--p) * .34))); color: var(--ink); }
 .oddst .dim { color: var(--dim); } .oddst .spotrow td { background: rgba(34,211,238,.08); font-weight: 600; }
 @media (max-width: 480px) { .oddst th, .oddst td { padding-left: 5px; padding-right: 5px; font-size: 12px; } }
+.nstale { margin: 0 0 12px; padding: 9px 12px; border: 1px solid rgba(251,191,36,.35); border-radius: 8px; background: rgba(251,191,36,.08); color: var(--amber, #fbbf24); font-size: 13px; } .nstale[hidden] { display: none; }
+#nodds { margin-top: 14px; }
 
 </style>
 <style>
@@ -849,10 +851,17 @@ details.more.card > summary { border: 0; background: none; padding: 0; font-size
       </div>
     </section>
     <section class="view" id="view-night"><div class="classic"><div class="card chartcard chartbox">
-      <div class="chead"><h2>SPX Night Map</h2><button class="info" type="button" aria-label="About the night map" data-tip="Overnight map from ES in SPX terms: path, 80% band, levels, and the night's grade when it is in."></button></div>
+      <div class="chead"><h2>SPX Night Map</h2><button class="info" type="button" aria-label="About the night map" data-tip="Overnight map from ES, shown in SPX terms. White line: the part already passed. Dashed cyan: still ahead. Dots: the predicted high and low with time and price. Shaded area: the 80% band. It shows how far and when, not which way."></button>
+        <div class="tools"><div class="seg" id="ntf" role="group" aria-label="Candle size"><button type="button" data-tf="5">5m</button><button type="button" data-tf="60">1h</button></div>
+          <div class="seg" role="group" aria-label="Zoom"><button id="nzout" type="button" aria-label="Zoom out">−</button><button id="nzin" type="button" aria-label="Zoom in">+</button><button id="nreset" type="button">Reset</button></div>
+          <button class="seg1 icon" id="nfs" type="button" aria-label="Full screen" title="Full screen (double-click chart)"><svg class="ic"><use href="#i-max"/></svg></button></div></div>
+      <div class="nstale" id="nstale" role="status" hidden></div>
+      <div class="linebar"><span>Prediction</span><div class="seg" id="nseg" role="group" aria-label="Prediction line"><button type="button" data-nm="base">20:20</button><button type="button" data-nm="m60">1h</button><button type="button" data-nm="m15">15m</button><button type="button" data-nm="m5">5m</button></div></div>
       <div class="charthead" id="nhead"></div>
+      <div class="mlegend" id="nleg"></div>
       <div class="chartwrap"><div class="chart" id="nchart"></div><canvas class="gexc" id="nband"></canvas></div>
       <div class="legend" id="nlegend"></div>
+      <div id="nodds"></div>
       <details class="more"><summary>Night details</summary><div id="ninfo"></div></details>
     </div></div></section>
     <section class="view" id="view-markets"><div class="classic mkt">
@@ -2146,120 +2155,138 @@ window.MillyClassic = (() => {
           + `<td class="num ${cls(r.as_traded)}">${pct(r.as_traded, 0)}</td><td class="num ${cls(r.held)}">${pct(r.held, 0)}</td><td class="num">${r.misses}</td></tr>`).join("") + `</tbody></table>`;
   }
 
-  const NMDRAW = {};
+  const NM = { tf: 5, mode: "m15", fit: true, key: "", st: null };
+  try { const v = localStorage.getItem("milly-nmmode"); if (["base", "m60", "m15", "m5"].includes(v)) NM.mode = v; } catch (e) { }
+  const nFmt = v => Math.round(v).toLocaleString("en-US");
+  const nHm = t => { const z = new Date(t * 1000); return String(z.getUTCHours()).padStart(2, "0") + ":" + String(z.getUTCMinutes()).padStart(2, "0"); };
+  const nMono = q => (q || []).filter((p, i, a) => i === 0 || p[0] > a[i - 1][0]);
+  const nAt = (q, t, k = 1) => { if (!q || !q.length || t < q[0][0] || t > q[q.length - 1][0]) return null; for (let i = 1; i < q.length; i++) if (q[i][0] >= t) { const u = (t - q[i - 1][0]) / ((q[i][0] - q[i - 1][0]) || 1); return q[i - 1][k] + (q[i][k] - q[i - 1][k]) * u; } return q[0][k]; };
+  const nWave = q => { const out = []; for (let i = 0; i + 1 < q.length; i++) { const a = q[i], b = q[i + 1], n = Math.max(1, Math.round((b[0] - a[0]) / 300));
+    for (let j = 0; j < n; j++) { const u = j / n; out.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * (1 - Math.cos(Math.PI * u)) / 2]); } }
+    if (q.length) out.push([q[q.length - 1][0], q[q.length - 1][1]]); return out; };
+  const nBand = (line, band) => { const b0 = band[0][0], b1 = band[band.length - 1][0]; return line.map(([t, v]) => { const x = Math.min(b1, Math.max(b0, t)), h = (nAt(band, x, 2) - nAt(band, x, 1)) / 2; return [t, v - h, v + h]; }); };
+  function nightDue(gen) {
+    const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(gen || ""); if (!m) return null;
+    const min = +m[4] * 60 + +m[5], day = new Date(Date.UTC(+m[1], m[2] - 1, +m[3]));
+    if (min < 570) day.setUTCDate(day.getUTCDate() - 1); else if (min < 1225) return null;
+    return day.getUTCDay() > 4 ? null : day.toISOString().slice(0, 10);
+  }
+  function nightZoom(f) { const ch = charts.nchart; if (!ch) return; const ts = ch.c.timeScale(), r = ts.getVisibleLogicalRange(); if (!r) return; const mid = (r.from + r.to) / 2, w = (r.to - r.from) * f / 2; ts.setVisibleLogicalRange({ from: mid - w, to: mid + w }); }
+  const nightSer = ch => NM.st && !NM.st.bars.length ? ch.nm.act : ch.nm.candle;
+  function nightFit() { const ch = charts.nchart; if (!NM.fit || !ch || !NM.st || $("nchart").clientWidth < 50 || ch.c.timeScale().width() < 50) return; ch.c.timeScale().fitContent(); NM.fit = false; requestAnimationFrame(nightDraw); setTimeout(nightDraw, 80); }
+  function nightDraw() {
+    nightFit();
+    const ch = charts.nchart, st = NM.st, cv = $("nband"), el = $("nchart"); if (!ch || !cv) return;
+    const dpr = window.devicePixelRatio || 1, W = el.clientWidth, H = el.clientHeight;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + "px"; cv.style.height = H + "px"; }
+    const x = cv.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+    if (!st) return;
+    const ts = ch.c.timeScale(), pw = ts.width(), ph = H - 28, x0 = ts.timeToCoordinate(st.t0), x1 = ts.timeToCoordinate(st.t0 + st.step), sp = x1 - x0; if (x0 == null || x1 == null) return;
+    const X = t => x0 + (t - st.t0) / st.step * sp, Y = p => nightSer(ch).priceToCoordinate(p);
+    const path = (pts, color, width, dash) => { const q = pts.map(p => [X(p[0]), Y(p[1])]).filter(p => p[1] != null); if (q.length < 2) return; x.beginPath(); q.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.setLineDash(dash || []); x.lineWidth = width; x.strokeStyle = color; x.stroke(); x.setLineDash([]); };
+    x.save(); x.beginPath(); x.rect(0, 0, pw, ph); x.clip();
+    const up = st.band.map(b => [X(b[0]), Y(b[2])]), dn = st.band.map(b => [X(b[0]), Y(b[1])]);
+    if (up.length > 1 && up.every(p => p[1] != null) && dn.every(p => p[1] != null)) {
+      const gr = x.createLinearGradient(0, Math.min(...up.map(p => p[1])), 0, Math.max(...dn.map(p => p[1]))); gr.addColorStop(0, "rgba(34,211,238,.12)"); gr.addColorStop(.5, "rgba(34,211,238,.04)"); gr.addColorStop(1, "rgba(34,211,238,.10)");
+      x.beginPath(); up.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); dn.slice().reverse().forEach(([a, b]) => x.lineTo(a, b)); x.closePath(); x.fillStyle = gr; x.fill();
+    }
+    path(st.band.map(b => [b[0], b[2]]), "rgba(34,211,238,.40)", 1); path(st.band.map(b => [b[0], b[1]]), "rgba(34,211,238,.40)", 1);
+    if (st.prior) path(st.prior, "rgba(230,233,238,.40)", 1, [5, 4]);
+    const cutV = nAt(st.line, st.now), cut = cutV == null ? [] : [[st.now, cutV]];
+    path(st.line.filter(p => p[0] < st.now).concat(cut), "#e8fbff", 2); path(cut.concat(st.line.filter(p => p[0] > st.now)), "rgba(165,243,252,.85)", 2, [5, 4]);
+    x.font = "600 11px JetBrains Mono, ui-monospace, Consolas, monospace"; x.textBaseline = "middle"; const boxes = [];
+    st.dots.forEach(([t, p, high]) => { const px = X(t), py = Y(p); if (py == null || px < 0 || px > pw || py < 0 || py > ph) return; const ahead = t > st.now;
+      x.beginPath(); x.arc(px, py, ahead ? 4 : 3, 0, 7); x.fillStyle = ahead ? "#a5f3fc" : "rgba(165,243,252,.35)"; x.fill(); if (!ahead) return; x.lineWidth = 1.5; x.strokeStyle = "#0a0d16"; x.stroke();
+      const txt = `~${nHm(Math.round(t / 300) * 300)}  ${nFmt(p)}`, w = x.measureText(txt).width + 12, h = 18, bx = Math.max(2, Math.min(pw - w - 2, px - w / 2));
+      const hit = y => boxes.some(b => bx < b[0] + b[2] && bx + w > b[0] && y < b[1] + h && y + h > b[1]);
+      const by = [high ? py - h - 8 : py + 8, high ? py + 8 : py - h - 8].find(y => y >= 2 && y + h <= ph - 2 && !hit(y)); if (by == null) return; boxes.push([bx, by, w]);
+      x.fillStyle = "rgba(10,13,22,.85)"; x.fillRect(bx, by, w, h); x.fillStyle = "#a5f3fc"; x.fillText(txt, bx + 6, by + h / 2 + .5); });
+    x.restore();
+  }
+  function nightLegend(t) {
+    const st = NM.st; if (!st) { $("nleg").innerHTML = ""; return; }
+    const b = t != null ? st.bars.find(q => q[0] === t) : st.bars[st.bars.length - 1], tt = t != null ? t : b ? b[0] : st.t0, v = nAt(st.line, tt), lo = nAt(st.band, tt, 1), hi = nAt(st.band, tt, 2), c = b ? (b[4] >= b[1] ? "up" : "down") : "";
+    const it = (k, q, cl = "") => `<span class="lg">${k} <b class="${cl}">${q}</b></span>`;
+    $("nleg").innerHTML = it("SPX from ES " + (NM.tf === 60 ? "1h" : "5m"), nHm(tt) + " ET") + (b ? it("O", nFmt(b[1]), c) + it("H", nFmt(b[2]), c) + it("L", nFmt(b[3]), c) + it("C", nFmt(b[4]), c) : "") + (v != null ? it(st.name, nFmt(v)) : "") + (lo != null ? it("Band", `${nFmt(lo)}–${nFmt(hi)}`) : "");
+  }
+  function nightControls() {
+    if (NM.hooked) return; NM.hooked = true;
+    $("ntf").querySelectorAll("button").forEach(b => b.onclick = () => { NM.tf = +b.dataset.tf; NM.fit = true; renderNightmap(state.data); });
+    $("nseg").querySelectorAll("button").forEach(b => b.onclick = () => { NM.mode = b.dataset.nm; try { localStorage.setItem("milly-nmmode", NM.mode); } catch (e) { } renderNightmap(state.data); });
+    $("nzin").onclick = () => nightZoom(.7); $("nzout").onclick = () => nightZoom(1.4); $("nreset").onclick = () => { charts.nchart.c.priceScale("right").applyOptions({ autoScale: true }); NM.fit = true; renderNightmap(state.data); };
+    $("nfs").onclick = () => toggleFull($("nfs").closest(".chartbox"));
+  }
   function renderNightmap(d) {
-    const nm = d.nightmap, ch = chart("nchart");
-    clear(ch);
-    const cv = $("nband");
+    const nm = d.nightmap, ch = chart("nchart"); nightControls();
+    if (!ch.nm) {
+      const scale = () => { const st = NM.st; if (!st) return null; const v = st.bars.flatMap(b => [b[2], b[3]]).concat(st.actual.map(p => p[1]), st.band.flatMap(b => [b[1], b[2]])); return { priceRange: { minValue: Math.min(...v), maxValue: Math.max(...v) } }; };
+      ch.nm = { candle: ch.c.addCandlestickSeries({ upColor: "#34d399", downColor: "#fb7185", borderUpColor: "#34d399", borderDownColor: "#fb7185", wickUpColor: "#34d399", wickDownColor: "#fb7185", priceLineColor: "#e6edf3", priceLineStyle: 2,
+        autoscaleInfoProvider: scale }),
+        act: ch.c.addLineSeries({ color: "#f3f9fd", lineWidth: 2, priceLineVisible: false, autoscaleInfoProvider: scale }), pl: [] };
+      let raf = 0; const kick = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(nightDraw); };
+      ch.c.timeScale().subscribeVisibleLogicalRangeChange(kick); ch.c.subscribeCrosshairMove(p => { nightLegend(p && p.time != null ? p.time : null); kick(); });
+      let shown = false; try { new ResizeObserver(() => { const on = $("nchart").clientWidth > 50; if (on && !shown) { NM.fit = true; setTimeout(nightDraw, 80); } shown = on; if (on && !NM.fit) kick(); }).observe($("nchart")); } catch (e) { }
+      setInterval(() => { if (!document.hidden && document.querySelector("#view-night.on")) kick(); }, 1500);
+    }
+    const S0 = ch.nm, due = nightDue(d.generated), eveName = e => new Date(e + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+    S0.pl.forEach(([q, l]) => q.removePriceLine(l)); S0.pl = [];
+    $("ntf").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.tf === NM.tf));
+    const stale = due && (!nm || nm.eve < due);
+    $("nstale").hidden = !stale; $("nstale").textContent = !stale ? "" : nm ? `Tonight's map isn't ready yet. This is the ${eveName(nm.eve)} night, kept on screen until the new one is drawn.` : "Tonight's map isn't ready yet.";
     if (!nm) {
-      $("nhead").innerHTML = `<span><b>SPX night map</b></span><span class="muted">Drawn at 20:20 ET, Sunday to Thursday nights</span>`;
-      $("ninfo").innerHTML = `<div class="muted">No night map yet. It appears here at 20:20 ET with the typical overnight path, the 80% band, when the night's high and low usually print, and the chance each level gets tagged before 09:25.</div>`;
-      $("nlegend").innerHTML = ""; NMDRAW.f = null; cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
+      NM.st = null; S0.candle.setData([]); S0.act.setData([]); $("nodds").innerHTML = ""; $("nlegend").innerHTML = "";
+      $("nhead").innerHTML = `<span class="muted">Drawn at 20:20 ET, Sunday to Thursday nights</span>`; nightLegend(null); nightDraw();
+      $("ninfo").innerHTML = `<div class="muted">No night map yet. It appears here at 20:20 ET with the typical overnight path, the band, when the night's high and low usually print, and the chance each level gets tagged before 09:25.</div>`;
       return;
     }
-    const fmt = v => Math.round(v).toLocaleString("en-US");
-    const hm = t => { const z = new Date(t * 1000); return String(z.getUTCHours()).padStart(2, "0") + ":" + String(z.getUTCMinutes()).padStart(2, "0"); };
-    const wave = q => { const out = []; for (let i = 0; i + 1 < q.length; i++) { const [a, b] = [q[i], q[i + 1]], n = Math.max(1, Math.round((b[0] - a[0]) / 300));
-      for (let j = 0; j < n; j++) { const u = j / n; out.push({ time: Math.round(a[0] + (b[0] - a[0]) * u), value: a[1] + (b[1] - a[1]) * (1 - Math.cos(Math.PI * u)) / 2 }); } }
-      if (q.length) out.push({ time: q[q.length - 1][0], value: q[q.length - 1][1] }); return out; };
-    const mono = q => (q || []).filter((p, i, a) => i === 0 || p[0] > a[i - 1][0]);
-    const pts = mono(nm.points), endT = nm.path[nm.path.length - 1][0];
-    const ext = pts.concat(pts[pts.length - 1][0] < endT ? [[endT, pts[pts.length - 1][1], "x", ""]] : []);
-    const wv = wave(ext);
-    const halfAt = t => { const b = nm.band; for (let i = 1; i < b.length; i++) if (b[i][0] >= t) { const u = (t - b[i - 1][0]) / ((b[i][0] - b[i - 1][0]) || 1);
-      return ((b[i - 1][2] - b[i - 1][1]) * (1 - u) + (b[i][2] - b[i][1]) * u) / 2; } return (b[b.length - 1][2] - b[b.length - 1][1]) / 2; };
-    const mb = wv.map(p => { const h = halfAt(p.time); return [p.time, p.value - h, p.value + h]; });
-    const own = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
-    const hi = ch.c.addLineSeries({ color: "rgba(140,150,255,.35)", lineWidth: 1, lineStyle: 2, ...own });
-    const lo = ch.c.addLineSeries({ color: "rgba(140,150,255,.35)", lineWidth: 1, lineStyle: 2, ...own });
-    hi.setData(mb.map(b => ({ time: b[0], value: b[2] }))); lo.setData(mb.map(b => ({ time: b[0], value: b[1] })));
-    const nmodes = Object.assign({}, nm.modes || {}); if (!nmodes.m15 && nm.redraw) nmodes.m15 = nm.redraw;
-    let nmMode = "m15"; try { const v = localStorage.getItem("milly-nmmode"); if (["base", "m15"].includes(v)) nmMode = v; } catch (e) { }
-    const rd = nmMode === "base" ? null : (nmodes[nmMode] || nmodes.m15 || null);
-    const rdKind = rd ? (rd === nmodes.m5 && rd !== nmodes.m15 ? "5m" : "15m") : null;
-    const est = ch.c.addLineSeries({ color: rd ? "rgba(255,77,94,.4)" : "#ff4d5e", lineWidth: rd ? 2 : 3, ...own, crosshairMarkerVisible: true, title: rd ? "20:00 map" : "night estimate" });
-    est.setData(wv);
-    est.setMarkers(pts.filter(p => p[2] === "H" || p[2] === "L").map(p => ({ time: p[0], position: p[2] === "H" ? "aboveBar" : "belowBar", shape: "circle", size: 1.2, color: "#ff4d5e", text: `${p[3]} ~${fmt(p[1])} ${hm(p[0])}` })));
-    ch.series.push(hi, lo, est);
-    const alt = mono(nm.alt_points);
-    if (alt.length) { const al = ch.c.addLineSeries({ color: "rgba(255,77,94,.28)", lineWidth: 2, ...own }); al.setData(wave(alt)); ch.series.push(al); }
-    if ((nm.actual || []).length) {
-      const act = ch.c.addLineSeries({ color: "#f3f9fd", lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "ES in SPX terms" });
-      act.setData(mono(nm.actual).map(a => ({ time: a[0], value: a[1] }))); ch.series.push(act);
-    }
-    let rds = null, rwv = [];
+    const modes = Object.assign({}, nm.modes || {}); if (!modes.m15 && nm.redraw) modes.m15 = nm.redraw;
+    const rd = NM.mode === "base" ? null : modes[NM.mode] || modes.m15 || null, kind = !rd ? "20:20 map" : rd === modes.m5 ? "5m line" : rd === modes.m60 ? "1h line" : "15m line";
+    $("nseg").querySelectorAll("button").forEach(b => { const k = b.dataset.nm, ok = k === "base" || !!modes[k], on = k === NM.mode; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); b.classList.toggle("wait", !ok);
+      b.title = k === "base" ? "Drawn at 20:20 and held all night" : ok ? `Made ${modes[k].made} ET` : "Not available yet: the live lines start after 21:00 ET"; });
+    const t0 = nm.path[0][0], endT = nm.path[nm.path.length - 1][0], step = NM.tf * 60;
+    const pts = nMono(nm.points), baseLine = nWave(pts.concat(pts[pts.length - 1][0] < endT ? [[endT, pts[pts.length - 1][1]]] : []));
+    let line = baseLine, band = nBand(baseLine, nm.band), dots = pts.filter(p => p[2] === "H" || p[2] === "L").map(p => [p[0], p[1], p[2] === "H"]);
     if (rd) {
-      rds = ch.c.addLineSeries({ color: "#ffa94d", lineWidth: 3, ...own, title: `${rd.made} ${rdKind} redraw` });
-      const mk = ch.c.addLineSeries({ color: "rgba(0,0,0,0)", lineWidth: 1, lineVisible: false, ...own });
-      const ex = [[rd.hi[0], rd.hi[1], "H"], [rd.lo[0], rd.lo[1], "L"]].sort((a, b) => a[0] - b[0]);
+      const r0 = rd.line[0][0], r1 = rd.line[rd.line.length - 1][0], ex = [[rd.hi[0], rd.hi[1], true], [rd.lo[0], rd.lo[1], false]].sort((a, b) => a[0] - b[0]);
       if (ex[1][0] <= ex[0][0]) ex[1][0] = ex[0][0] + 60;
-      const r0 = rd.line[0], r1 = rd.line[rd.line.length - 1];
-      rwv = wave(mono([[r0[0], rd.price], ...ex.filter(p => p[0] > r0[0] && p[0] < r1[0]).map(p => [p[0], p[1]]), [r1[0], rd.price]]));
-      rds.setData(rwv);
-      const rb = rd.band, rHalf = t => { for (let i = 1; i < rb.length; i++) if (rb[i][0] >= t) { const u = (t - rb[i - 1][0]) / ((rb[i][0] - rb[i - 1][0]) || 1);
-        return ((rb[i - 1][2] - rb[i - 1][1]) * (1 - u) + (rb[i][2] - rb[i][1]) * u) / 2; } return (rb[rb.length - 1][2] - rb[rb.length - 1][1]) / 2; };
-      rwv = rwv.map(p => { const h = rHalf(p.time); return [p.time, p.value - h, p.value + h]; });
-      mk.setData(ex.map(p => ({ time: p[0], value: p[1] })));
-      mk.setMarkers(ex.map(p => ({ time: p[0], position: p[2] === "H" ? "aboveBar" : "belowBar", shape: "circle", size: 1, color: "#ffa94d", text: `rest ${p[2] === "H" ? "HIGH" : "LOW"} ~${fmt(p[1])} ${hm(p[0])}` })));
-      ch.series.push(rds, mk);
+      line = nWave(nMono([[r0, rd.price], ...ex.filter(p => p[0] > r0 && p[0] < r1), [r1, rd.price]])); band = nBand(line, rd.band); dots = ex;
     }
-    ch.lines = [];
-    const lvls = rd ? rd.levels : (nm.levels || []);
-    lvls.forEach(([price, name, pc]) => ch.lines.push({ s: est, l: est.createPriceLine({ price, title: pc === "tagged" ? `${name} ✓` : `${name} ${pc}%`, color: /gamma|wall/.test(name) ? "#9b6dff" : name === "4:00 close" ? "#f5c451" : "rgba(191,231,248,.6)", lineWidth: 1, lineStyle: 2, axisLabelVisible: true }) }));
-    ch.c.timeScale().fitContent();
-    const el = $("nchart");
-    const draw = () => {
-      const dpr = window.devicePixelRatio || 1, W = el.clientWidth, H = el.clientHeight;
-      if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + "px"; cv.style.height = H + "px"; }
-      const x = cv.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
-      const ts = ch.c.timeScale(), pw = ts.width(), ph = H - 28;
-      x.save(); x.beginPath(); x.rect(0, 0, pw, ph); x.clip();
-      const up = [], dn = [];
-      mb.forEach(b => { const X = ts.timeToCoordinate(b[0]), y1 = est.priceToCoordinate(b[2]), y0 = est.priceToCoordinate(b[1]); if (X != null && y1 != null && y0 != null) { up.push([X, y1]); dn.push([X, y0]); } });
-      if (up.length > 1) { x.beginPath(); up.forEach(([X, Y], i) => i ? x.lineTo(X, Y) : x.moveTo(X, Y)); dn.reverse().forEach(([X, Y]) => x.lineTo(X, Y)); x.closePath(); x.fillStyle = rd ? "rgba(110,120,230,.07)" : "rgba(110,120,230,.16)"; x.fill(); }
-      if (rd && rds) {
-        const u = [], w = [];
-        rwv.forEach(b => { const X = ts.timeToCoordinate(b[0]), y1 = rds.priceToCoordinate(b[2]), y0 = rds.priceToCoordinate(b[1]); if (X != null && y1 != null && y0 != null) { u.push([X, y1]); w.push([X, y0]); } });
-        if (u.length > 1) { x.beginPath(); u.forEach(([X, Y], i) => i ? x.lineTo(X, Y) : x.moveTo(X, Y)); w.reverse().forEach(([X, Y]) => x.lineTo(X, Y)); x.closePath(); x.fillStyle = "rgba(255,169,77,.13)"; x.fill(); }
-      }
-      x.restore();
-    };
-    NMDRAW.f = draw;
-    if (!ch.nmHooked) {
-      ch.nmHooked = true;
-      let raf = 0; const kick = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => NMDRAW.f && NMDRAW.f()); };
-      ch.c.timeScale().subscribeVisibleLogicalRangeChange(kick); ch.c.subscribeCrosshairMove(kick);
-      try { new ResizeObserver(kick).observe(el); } catch (e) { }
-    }
-    requestAnimationFrame(draw);
-    const t = nm.timing || {}, g = nm.grade;
-    const eve = new Date(nm.eve + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-    const NMODES = [["base", "Base"], ["m15", "15m"]];
-    const ntabs = `<span class="dmt" title="Main line: the 20:20 base map held all night, or redrawn from the live price every 15 / 5 minutes from 21:00">${NMODES.map(([k, t]) => `<button data-nm="${k}" class="${nmMode === k ? "on" : ""}">${t}</button>`).join("")}</span>`;
-    $("nhead").innerHTML = `<span><b>SPX night map</b> · ${esc(eve)} 20:00 → 09:25 ET · drawn ${esc(nm.made.slice(11))} ET ${ntabs}</span><span class="muted">20:00 ~${fmt(nm.anchor)} (ES ${nm.anchor_es.toFixed(2)} − basis ${nm.basis.toFixed(2)}) · VIX ${nm.vix.toFixed(1)}</span>`;
-    $("nhead").querySelectorAll(".dmt button").forEach(b => b.onclick = () => { try { localStorage.setItem("milly-nmmode", b.dataset.nm); } catch (err) { } renderAll(false); });
+    const bars = []; (nm.candles || []).forEach(b => { const t = t0 + Math.floor((b[0] - t0) / step) * step, o = bars[bars.length - 1];
+      if (o && o[0] === t) { o[2] = Math.max(o[2], b[2]); o[3] = Math.min(o[3], b[3]); o[4] = b[4]; } else bars.push([t, b[1], b[2], b[3], b[4]]); });
+    const actual = bars.length ? [] : nMono(nm.actual).map(a => [t0 + Math.floor((a[0] - t0) / step) * step, a[1]]).filter((p, i, a) => i === a.length - 1 || a[i + 1][0] > p[0]);
+    const have = new Map(bars.map(b => [b[0], b])), grid = []; for (let t = t0; t <= endT; t += step) { const b = have.get(t); grid.push(b ? { time: t, open: b[1], high: b[2], low: b[3], close: b[4] } : { time: t }); }
+    const src = nm.candles && nm.candles.length ? nm.candles : nm.actual || [], now = src.length ? src[src.length - 1][0] + 300 : t0, last = bars.length ? bars[bars.length - 1][4] : actual.length ? actual[actual.length - 1][1] : nm.anchor;
+    NM.st = { t0, step, line, band, dots, prior: rd ? baseLine : null, now, bars, actual, name: kind };
+    S0.candle.setData(grid); S0.act.setData((actual.length || bars.length ? actual : [[t0, nm.anchor]]).map(p => ({ time: p[0], value: p[1] })));
+    const levels = rd ? rd.levels : nm.levels || [];
+    levels.forEach(([price, name]) => { const am = /gamma|wall/.test(name); const q = nightSer(ch); S0.pl.push([q, q.createPriceLine({ price, title: name, color: am ? "#fbbf24" : "rgba(138,147,160,.5)", lineWidth: 1, lineStyle: am ? 0 : 2, axisLabelVisible: true, axisLabelColor: am ? "#3a2f17" : "#262c35", axisLabelTextColor: am ? "#fbbf24" : "#e6edf3" })]); });
+    const key = nm.eve + NM.tf; if (NM.key !== key) { NM.fit = true; NM.key = key; }
+    nightLegend(null); requestAnimationFrame(nightDraw); setTimeout(nightDraw, 120);
+
+    const t = nm.timing || {}, g = nm.grade, ev = nm.event;
+    $("nhead").innerHTML = `<span><b>${esc(eveName(nm.eve))}</b> 20:00 → 09:25 ET · ${rd ? `${kind} made ${esc(rd.made)}` : `drawn ${esc(nm.made.slice(11))}`} ET</span><span class="muted">20:00 ~${nFmt(nm.anchor)} (ES ${nm.anchor_es.toFixed(2)} − basis ${nm.basis.toFixed(2)}) · VIX ${nm.vix.toFixed(1)}</span>`;
+    const lrow = ([price, name, pc]) => `<tr><td class="l">${esc(name)}</td><td class="n">${nFmt(price)}</td><td class="n dim">${price >= last ? "+" : "−"}${nFmt(Math.abs(price - last))}</td><td class="n od" style="--p:${pc === "tagged" ? 0 : pc / 100};--c:${price >= last ? "52,211,153" : "251,94,116"}">${pc === "tagged" ? "reached ✓" : pc + "%"}</td></tr>`;
+    const sorted = levels.slice().sort((a, b) => b[0] - a[0]), above = sorted.filter(l => l[0] >= last), below = sorted.filter(l => l[0] < last);
+    $("nodds").innerHTML = !levels.length ? "" : `<div class="tablewrap"><table class="dt oddst"><thead><tr><th>Level</th><th class="n">SPX</th><th class="n">Pts</th><th class="n">Chance by 09:25</th></tr></thead><tbody>${above.map(lrow).join("")}<tr class="spotrow"><td>SPX from ES</td><td class="n">${nFmt(last)}</td><td colspan="2"></td></tr>${below.map(lrow).join("")}</tbody></table></div>`;
     const mx = Math.max(1, ...(t.hours || []).map(h => Math.max(h[1], h[2])));
-    const strip = (t.hours || []).map(([h, a, b]) => `<div class="nmh" title="${esc(h)}: night high ${a}% · night low ${b}%"><div class="nmb"><i style="height:${Math.round(100 * a / mx)}%;background:#2ecc8f"></i><i style="height:${Math.round(100 * b / mx)}%;background:#ff4d5e"></i></div><span>${esc(h.slice(0, 2))}</span></div>`).join("");
-    const extremes = pts.filter(p => p[2] === "H" || p[2] === "L").map(p => `<b>${p[3]}</b> ~${fmt(p[1])} around ${hm(p[0])}`).join(" → ");
-    const ev = nm.event;
+    const strip = (t.hours || []).map(([h, a, b]) => `<div class="nmh" title="${esc(h)}: night high ${a}% · night low ${b}%"><div class="nmb"><i style="height:${Math.round(100 * a / mx)}%;background:#34d399"></i><i style="height:${Math.round(100 * b / mx)}%;background:#fb7185"></i></div><span>${esc(h.slice(0, 2))}</span></div>`).join("");
+    const extremes = pts.filter(p => p[2] === "H" || p[2] === "L").map(p => `<b>${p[3]}</b> ~${nFmt(p[1])} around ${nHm(p[0])}`).join(" → ");
     const nB = nm.badge || null, nTier = nB && nB.tier, nWhy = (nB && nB.reasons) || [], hr1Done = !(nB && nB.forming);
-    const NT = { green: ["#2ecc8f", "🟢 Calm night", "the high &amp; low dots are usually close on nights like this. Trust the dots."],
-      yellow: ["#f5c451", "🟡 Busy night", "the dots are rougher on nights like this. Treat them as rough zones."],
-      red: ["#ff4d5e", "🔴 Wild night", "the dots are least reliable on nights like this. Use the band edges and levels, not the dots."] };
+    const NT = { green: ["#34d399", "🟢 Calm night", "the high &amp; low dots are usually close on nights like this."],
+      yellow: ["#fbbf24", "🟡 Busy night", "the dots are rougher on nights like this. Treat them as rough zones."],
+      red: ["#fb7185", "🔴 Wild night", "the dots are least reliable on nights like this. Use the band edges and levels, not the dots."] };
     const nBadge = !(nB && NT[nTier]) ? "" : `<div style="border-left:3px solid ${NT[nTier][0]};padding-left:8px"><b style="color:${NT[nTier][0]}">${NT[nTier][1]}</b>${nWhy.length ? ` (${esc(nWhy.join(", "))})` : ""}: ${NT[nTier][2]}${hr1Done ? "" : " <span class=\"muted\">(first hour still forming; may change at 21:00)</span>"} <span class="muted">The dots get closer through the night.</span></div>`;
     $("ninfo").innerHTML = `<div class="dmgrid">
       ${nBadge}
-      ${ev ? `<div style="color:#f5c451"><b>⚠️ ${esc(ev.name)} at 8:30 ${esc(new Date(ev.morning + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }))}:</b> the 8:00 hour often sets the night's high or low on ${esc(ev.top || ev.name)} nights (<b>${ev.rate}%</b>, vs ~${ev.base}% on other nights). Expect the night's big move in that hour.</div>` : ""}
-      ${rd ? `<div style="color:#ffa94d"><b>${esc(rd.made)} ${rdKind} redraw</b> from SPX ~${fmt(rd.price)} (range so far ${rd.range_so_far} pts, ${rd.ratio}× a typical night by now): rest of the night <b>high ~${fmt(rd.hi[1])} around ${esc(rd.hi_at)}</b>, <b>low ~${fmt(rd.lo[1])} around ${esc(rd.lo_at)}</b>.${rd.mirror ? " <b>Mirror night:</b> the line takes the mirror order." : ""} Redrawn every ${rdKind === "5m" ? "5" : "15"} minutes from 21:00; it is the main line and the 20:00 map fades. Level chances update with it (✓ = already tagged).${rd.release_band ? " The band has extra room from 08:30 on this release morning." : ""}</div>` : ""}
-      ${g ? `<div style="color:#f3f9fd"><b>${g.final === false ? `So far tonight (to ${esc(g.as_of || "")})` : "How the night went"}:</b> high ${fmt(g.high)} at ${esc(g.high_at)}, low ${fmt(g.low)} at ${esc(g.low_at)} · range ${g.range_pts} pts (map ~${g.map_range_pts}) · band held ${g.band_held_pct}% of the night${g.tagged && g.tagged.length ? ` · tagged: ${g.tagged.map(esc).join(", ")}` : ""}</div>` : ""}
-      <div>Main line: <b>${nmMode === "base" ? "the 20:20 base map, held all night" : rdKind === "5m" ? "redrawn every 5 minutes" : "redrawn every 15 minutes"}</b>${nmMode !== "base" && !nmodes[nmMode] ? " (your pick isn't drawn yet)" : ""}. Base is the evening map with no updates.</div>
-      <div>Path: ${extremes} · typical night ±~${nm.up_pts}/${nm.down_pts} pts from 20:00, range ~${fmt(nm.range_pts)} pts</div>
-      <div>When the night's high <span style="color:#2ecc8f">■</span> and low <span style="color:#ff4d5e">■</span> print (share of past nights, by hour ET). The first hour (Asia open) and the 08:00 hour (data, run into the open) carry most of them; 23:00-02:00 is usually dead.</div>
+      ${ev ? `<div style="color:#fbbf24"><b>⚠️ ${esc(ev.name)} at 8:30 ${esc(new Date(ev.morning + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }))}:</b> the 8:00 hour often sets the night's high or low on ${esc(ev.top || ev.name)} nights (<b>${ev.rate}%</b>, vs ~${ev.base}% on other nights). Expect the night's big move in that hour.</div>` : ""}
+      ${rd ? `<div><b>${kind}, made ${esc(rd.made)}</b> from SPX ~${nFmt(rd.price)} (range so far ${rd.range_so_far} pts, ${rd.ratio}× a typical night by now): rest of the night <b>high ~${nFmt(rd.hi[1])} around ${esc(rd.hi_at)}</b>, <b>low ~${nFmt(rd.lo[1])} around ${esc(rd.lo_at)}</b>.${rd.release_band ? " The band has extra room from 08:30 on this release morning." : ""}</div>` : ""}
+      ${g ? `<div><b>${g.final === false ? `So far tonight (to ${esc(g.as_of || "")})` : "How the night went"}:</b> high ${nFmt(g.high)} at ${esc(g.high_at)}, low ${nFmt(g.low)} at ${esc(g.low_at)} · range ${g.range_pts} pts (map ~${g.map_range_pts}) · 20:20 band held ${g.band_held_pct}% of the night${g.tagged && g.tagged.length ? ` · reached: ${g.tagged.map(esc).join(", ")}` : ""}</div>` : ""}
+      <div>20:20 map: ${extremes} · typical night +${nm.up_pts}/−${nm.down_pts} pts from 20:00, range ~${nFmt(nm.range_pts)} pts</div>
+      <div>When the night's high <span style="color:#34d399">■</span> and low <span style="color:#fb7185">■</span> print (share of past nights, by hour ET):</div>
       <div class="nmstrip">${strip}</div>
-      <div>Levels, with the chance the night tags them before 09:25: ${(nm.levels || []).map(([v, n, p]) => `${esc(n)} <b>${fmt(v)}</b> ${p}%`).join(" · ")}</div>
-      <div><b>What this map is:</b> range, timing and levels for the overnight session. <b>It is not a direction call</b>: read it for how far and when, not which way.</div>
+      <div><b>It is not a direction call</b>: read it for how far and when, not which way.</div>
       <div class="muted">${esc(nm.note)}</div></div>`;
-    $("nlegend").innerHTML = (rd ? `<span style="color:#ffa94d">━ ${esc(rd.made)} ${rdKind} redraw (main) ▒ its band</span>` : "") + `<span style="color:#ff4d5e">━ ${rd ? "20:00 map (faded)" : "typical night"}</span><span style="color:rgba(255,77,94,.6)">━ mirror night</span><span style="color:#8c96ff">▒ 80% band</span>${(nm.actual || []).length ? `<span style="color:#f3f9fd">━ actual (ES in SPX terms)</span>` : ""}<span style="color:#f5c451">┄ 4:00 close</span><span style="color:#bfe7f8">┄ day high / low</span>${nm.gamma ? `<span style="color:#9b6dff">┄ gamma walls / flip</span>` : ""}`;
+    $("nlegend").innerHTML = `<span style="color:#a5f3fc">┅ ${kind} still ahead</span>${rd ? `<span style="color:rgba(230,233,238,.6)">┄ 20:20 map</span>` : ""}<span style="color:#22d3ee">▒ 80% band</span><span class="muted">ES prices run about 10 minutes behind</span>`;
   }
 
   function renderCards(d) {
