@@ -2268,6 +2268,9 @@ window.MillyClassic = (() => {
     const lrow = ([price, name, pc]) => `<tr><td class="l">${esc(name)}</td><td class="n">${nFmt(price)}</td><td class="n dim">${price >= last ? "+" : "−"}${nFmt(Math.abs(price - last))}</td><td class="n od" style="--p:${pc === "tagged" ? 0 : pc / 100};--c:${price >= last ? "52,211,153" : "251,94,116"}">${pc === "tagged" ? "reached ✓" : pc + "%"}</td></tr>`;
     const sorted = levels.slice().sort((a, b) => b[0] - a[0]), above = sorted.filter(l => l[0] >= last), below = sorted.filter(l => l[0] < last);
     $("nodds").innerHTML = !levels.length ? "" : `<div class="tablewrap"><table class="dt oddst"><thead><tr><th>Level</th><th class="n">SPX</th><th class="n">Pts</th><th class="n">Chance by 09:25</th></tr></thead><tbody>${above.map(lrow).join("")}<tr class="spotrow"><td>SPX from ES</td><td class="n">${nFmt(last)}</td><td colspan="2"></td></tr>${below.map(lrow).join("")}</tbody></table></div>`;
+    const lnotes = nm.level_notes || [];
+    $("nodds").innerHTML += lnotes.length ? `<div class="muted" style="margin-top:6px">${lnotes.map(esc).join("<br>")}</div>` : "";
+    $("nodds").innerHTML += levels.some(l => /\((above|below)\)/.test(l[1])) ? `<div class="muted" style="margin-top:4px">Call wall (above) is the strongest call strike above the price; put wall (below) is the strongest put strike below it.</div>` : "";
     const mx = Math.max(1, ...(t.hours || []).map(h => Math.max(h[1], h[2])));
     const strip = (t.hours || []).map(([h, a, b]) => `<div class="nmh" title="${esc(h)}: night high ${a}% · night low ${b}%"><div class="nmb"><i style="height:${Math.round(100 * a / mx)}%;background:#34d399"></i><i style="height:${Math.round(100 * b / mx)}%;background:#fb7185"></i></div><span>${esc(h.slice(0, 2))}</span></div>`).join("");
     const extremes = pts.filter(p => p[2] === "H" || p[2] === "L").map(p => `<b>${p[3]}</b> ~${nFmt(p[1])} around ${nHm(p[0])}`).join(" → ");
