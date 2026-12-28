@@ -773,6 +773,7 @@ body::before, body::after { display:none !important; }
 .info::after, .menu-pop, .dpanel, .dt th { background:#0b0b0d !important; }
 .chip.up { background:rgba(47,214,160,.08) !important; } .chip.down { background:rgba(246,117,140,.08) !important; }
 .cpbox.cpchart { display:grid !important; grid-template-columns:minmax(0,1fr) !important; align-items:stretch !important; gap:0 !important; padding:0 !important; box-shadow:none !important; }
+.cpnodes { position:absolute; left:0; top:0; pointer-events:none; z-index:3; }
 </style>
 </head>
 <body>
@@ -878,7 +879,7 @@ body::before, body::after { display:none !important; }
               <button class="seg1 icon" id="cpFs" type="button" aria-label="Full screen"><svg class="ic"><use href="#i-max"/></svg></button></div></div>
           <div class="seg indseg" id="cpInd" role="group" aria-label="Indicators"></div>
           <div class="mlegend" id="cpLegend"></div>
-          <div class="cpbox cpchart"><div class="plot cpmain"><div id="cpMain" class="map"></div></div><div class="cplowname" id="cpLowName"></div><div class="plot cplow"><div id="cpLow" class="map"></div></div></div>
+          <div class="cpbox cpchart"><div class="plot cpmain"><div id="cpMain" class="map"></div><canvas id="cpNodes" class="cpnodes"></canvas></div><div class="cplowname" id="cpLowName"></div><div class="plot cplow"><div id="cpLow" class="map"></div></div></div>
           <p class="note1" id="cpNote"></p>
         </div>
         <aside class="card" id="cpQuote"></aside>
@@ -1588,6 +1589,7 @@ window.MillyChartPage = (function () {
   const SYMS = ["SPX", "SPY", "QQQ", "IWM"], TFS = [1, 5, 15, 60];
   const P = { sym: "SPX", tf: 5, ind: { vwap: true, ema: true, bb: false, walls: true }, lower: "rsi" };
   try { Object.assign(P, JSON.parse(localStorage.getItem("milly-chartpage") || "{}")); } catch (e) { }
+  P.ind = Object.assign({ vwap: true, ema: true, bb: false, walls: true, of: true, nodes: true }, P.ind || {});
   const save = () => { try { localStorage.setItem("milly-chartpage", JSON.stringify(P)); } catch (e) { } };
   let D = null, main = null, low = null, S = {}, cur = null, built = false;
 
@@ -1606,6 +1608,11 @@ window.MillyChartPage = (function () {
     const out = []; for (const b of bars) { const t = Math.floor(b[0] / (tf * 60)) * tf * 60, o = out[out.length - 1];
       if (o && o[0] === t) { o[2] = Math.max(o[2], b[2]); o[3] = Math.min(o[3], b[3]); o[4] = b[4]; o[5] = (o[5] || 0) + (b[5] || 0); } else out.push([t, b[1], b[2], b[3], b[4], b[5] || 0]); }
     return out; };
+  function ofv(bars) { const b = [], s = [], dl = []; let bp = 0, bq = 0, sp = 0, sq = 0, cd = 0, day = null, side = 1, pc = null;
+    bars.forEach(x => { const d = Math.floor(x[0] / 86400); if (d !== day) { bp = bq = sp = sq = cd = 0; day = d; pc = null; side = 1; }
+      if (pc != null && x[4] !== pc) side = x[4] > pc ? 1 : -1; pc = x[4]; const v = x[5] || 0, tp = (x[2] + x[3] + x[4]) / 3;
+      if (side > 0) { bp += tp * v; bq += v; cd += v; } else { sp += tp * v; sq += v; cd -= v; }
+      b.push(bq ? bp / bq : null); s.push(sq ? sp / sq : null); dl.push(cd); }); return { b, s, dl }; }
   function vwap(bars) { const o = []; let pv = 0, vv = 0, day = null;
     bars.forEach(b => { const d = Math.floor(b[0] / 86400); if (d !== day) { pv = 0; vv = 0; day = d; } if (b[5] > 0) { pv += (b[2] + b[3] + b[4]) / 3 * b[5]; vv += b[5]; } o.push(vv ? pv / vv : null); }); return o; }
 
@@ -1626,6 +1633,10 @@ window.MillyChartPage = (function () {
     S.vwap = main.addLineSeries({ color: C.violet, lineWidth: 1.5, ...own, lastValueVisible: true, title: "VWAP" });
     S.e9 = main.addLineSeries({ color: C.cyan, lineWidth: 1, ...own }); S.e21 = main.addLineSeries({ color: C.amber, lineWidth: 1, ...own });
     S.bu = main.addLineSeries({ color: "rgba(148,163,184,.45)", lineWidth: 1, lineStyle: 2, ...own }); S.bl = main.addLineSeries({ color: "rgba(148,163,184,.45)", lineWidth: 1, lineStyle: 2, ...own });
+    S.bv = main.addLineSeries({ color: "rgba(52,211,153,.9)", lineWidth: 1, lineStyle: 2, ...own, autoscaleInfoProvider: () => null });
+    S.sv = main.addLineSeries({ color: "rgba(248,113,113,.9)", lineWidth: 1, lineStyle: 2, ...own, autoscaleInfoProvider: () => null });
+    main.timeScale().subscribeVisibleLogicalRangeChange(() => drawNodes());
+    try { new ResizeObserver(() => drawNodes()).observe($("cpMain")); } catch (e) { }
     S.l1 = low.addLineSeries({ color: C.violet, lineWidth: 1.5, ...own, lastValueVisible: true }); S.l2 = low.addLineSeries({ color: C.amber, lineWidth: 1, ...own });
     S.lh = low.addHistogramSeries({ ...own });
     let sync = false; const link = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange(r => { if (sync || !r) return; sync = true; b.timeScale().setVisibleLogicalRange(r); sync = false; });
@@ -1651,7 +1662,29 @@ window.MillyChartPage = (function () {
       (cur.hasVol ? it("Vol", Number(b[5] || 0).toLocaleString("en-US")) : "") +
       (P.ind.vwap && cur.vw[i] != null ? `<span class="lg" style="color:${C.violet}">VWAP <b style="color:${C.violet}">${fmt(cur.vw[i])}</b></span>` : "") +
       (P.ind.ema && cur.e9[i] != null ? `<span class="lg" style="color:${C.cyan}">EMA9 <b style="color:${C.cyan}">${fmt(cur.e9[i])}</b></span><span class="lg" style="color:${C.amber}">EMA21 <b style="color:${C.amber}">${fmt(cur.e21[i])}</b></span>` : "") +
+      (P.ind.of && cur.of.b[i] != null ? `<span class="lg" style="color:#34d399">Buy VWAP <b style="color:#34d399">${fmt(cur.of.b[i])}</b></span><span class="lg" style="color:#f87171">Sell VWAP <b style="color:#f87171">${fmt(cur.of.s[i])}</b></span>` : "") +
+      (P.lower === "delta" && cur.of.dl[i] != null ? it("Δ", (cur.of.dl[i] / 1e6).toFixed(2) + "M") : "") +
       (P.lower === "rsi" && cur.rs[i] != null ? it("RSI", fmt(cur.rs[i], 1)) : "") + (P.lower === "macd" && cur.md.line[i] != null ? it("MACD", fmt(cur.md.line[i])) : "");
+  }
+  function drawNodes() {
+    const cv = $("cpNodes"); if (!cv || !main || !cur) return; const box = $("cpMain"), W = box.clientWidth, H = box.clientHeight, dpr = devicePixelRatio || 1;
+    cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px"; const x = cv.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+    if (!P.ind.nodes) return; const hist = (((D || {}).gex || {})[P.sym] || {}).hist || []; if (!hist.length) return;
+    const ts = main.timeScale(), pw = ts.width(), ph = H - 28, span = P.tf * 60, sp = ts.options().barSpacing || 6;
+    const r0 = Math.max(1.3, Math.min(3, sp * .28)); let j = -1, last = null;
+    x.save(); x.beginPath(); x.rect(0, 0, pw, ph); x.clip();
+    cur.bars.forEach(b => { while (j + 1 < hist.length && hist[j + 1][0] < b[0] + span) j++; if (j < 0 || b[0] - hist[j][0] > 3600) return;
+      const X = ts.timeToCoordinate(b[0]); if (X == null || X < -5 || X > pw + 5) return;
+      const rows = hist[j][1]; if (!rows.length) return; const mx = Math.max(...rows.map(r => Math.abs(r[1]))) || 1;
+      const top = rows.filter(r => Math.abs(r[1]) >= .25 * mx).sort((a, c) => Math.abs(c[1]) - Math.abs(a[1])).slice(0, 3);
+      top.forEach(([k, v]) => { const y = S.c.priceToCoordinate(k); if (y == null) return; const a = Math.abs(v) / mx, neg = v < 0;
+        const col = a > .7 ? "238,244,255" : neg ? "248,113,113" : "147,197,253"; x.shadowColor = `rgba(${neg ? "248,113,113" : "147,197,253"},.9)`; x.shadowBlur = a > .7 ? 8 : 0;
+        x.fillStyle = `rgba(${col},${.45 + .55 * a})`; x.beginPath(); x.arc(X, y, r0 * (.8 + .45 * a), 0, 7); x.fill(); x.shadowBlur = 0; });
+      if (top.length) last = top[0]; });
+    x.restore();
+    if (last) { const y = S.c.priceToCoordinate(last[0]); if (y != null) { const lab = "★ " + fmt(last[0], 0), yy = Math.max(10, Math.min(ph - 10, y));
+      x.font = "600 11px " + MONO; const w = x.measureText(lab).width + 14 + (y !== yy ? 12 : 0); x.fillStyle = "rgba(10,10,12,.9)"; x.strokeStyle = last[1] >= 0 ? "rgba(147,197,253,.6)" : "rgba(248,113,113,.6)";
+      x.beginPath(); x.roundRect(pw - w - 6, yy - 10, w, 20, 10); x.fill(); x.stroke(); x.fillStyle = "#eef4ff"; x.textBaseline = "middle"; x.fillText(lab + (y < yy ? " ↑" : y > yy ? " ↓" : ""), pw - w + 1, yy + .5); } }
   }
   const tfName = t => t === 60 ? "1h" : t + "m";
 
@@ -1663,27 +1696,32 @@ window.MillyChartPage = (function () {
     $("cpSyms").querySelectorAll("button").forEach(b => b.onclick = () => { P.sym = b.dataset.s; save(); render(D); defaultView(); });
     $("cpTf").innerHTML = TFS.map(t => `<button data-t="${t}" class="${t === P.tf ? "on" : ""}">${tfName(t)}</button>`).join("");
     $("cpTf").querySelectorAll("button").forEach(b => b.onclick = () => { P.tf = +b.dataset.t; save(); render(D); defaultView(); });
-    const IND = [["vwap", "VWAP"], ["ema", "EMA 9/21"], ["bb", "Bollinger 20,2"], ["walls", "Gamma walls"]];
+    const IND = [["vwap", "VWAP"], ["of", "Orderflow VWAP"], ["nodes", "Gamma nodes"], ["ema", "EMA 9/21"], ["bb", "Bollinger 20,2"], ["walls", "Gamma walls"]];
     $("cpInd").innerHTML = IND.map(([k, n]) => `<button data-k="${k}" class="${P.ind[k] ? "on" : ""}" aria-pressed="${!!P.ind[k]}">${n}</button>`).join("") +
-      `<span class="sep"></span>` + ["rsi", "macd"].map(k => `<button data-l="${k}" class="${P.lower === k ? "on" : ""}">${k === "rsi" ? "RSI 14" : "MACD 12,26,9"}</button>`).join("");
+      `<span class="sep"></span>` + ["rsi", "macd", "delta"].map(k => `<button data-l="${k}" class="${P.lower === k ? "on" : ""}">${k === "rsi" ? "RSI 14" : k === "macd" ? "MACD 12,26,9" : "Cum. delta"}</button>`).join("");
     $("cpInd").querySelectorAll("button[data-k]").forEach(b => b.onclick = () => { P.ind[b.dataset.k] = !P.ind[b.dataset.k]; save(); render(D); });
     $("cpInd").querySelectorAll("button[data-l]").forEach(b => b.onclick = () => { P.lower = b.dataset.l; save(); render(D); });
 
     const one = (mk.prev || []).concat(mk.bars || []).filter((b, i, a) => i === 0 || b[0] > a[i - 1][0]);
     const bars = agg(one, P.tf), cl = bars.map(b => b[4]);
     const hasVol = P.sym !== "SPX" && bars.some(b => b[5] > 0);
-    let vw = vwap(bars);
+    let vw = vwap(bars), of = ofv(bars);
     if (P.sym === "SPX") {
       const spy = agg(((D.markets || {}).SPY || {}).prev ? D.markets.SPY.prev.concat(D.markets.SPY.bars || []) : ((D.markets || {}).SPY || {}).bars || [], P.tf), sv = vwap(spy), sm = new Map(spy.map((b, i) => [b[0], [sv[i], b[4]]]));
       vw = bars.map(b => { const x = sm.get(b[0]); return x && x[0] != null && x[1] ? x[0] * b[4] / x[1] : null; });
+      const so = ofv(spy), om = new Map(spy.map((b, i) => [b[0], [so.b[i], so.s[i], so.dl[i], b[4]]]));
+      of = { b: [], s: [], dl: [] }; bars.forEach(b => { const x = om.get(b[0]), r = x && x[3] ? b[4] / x[3] : null;
+        of.b.push(r && x[0] != null ? x[0] * r : null); of.s.push(r && x[1] != null ? x[1] * r : null); of.dl.push(x ? x[2] : null); });
     }
-    cur = { bars, byT: new Map(bars.map(b => [b[0], b])), idx: new Map(bars.map((b, i) => [b[0], i])), hasVol, vw, e9: ema(cl, 9), e21: ema(cl, 21), bb: boll(cl), rs: rsi(cl), md: macd(cl) };
+    cur = { bars, byT: new Map(bars.map(b => [b[0], b])), idx: new Map(bars.map((b, i) => [b[0], i])), hasVol, vw, e9: ema(cl, 9), e21: ema(cl, 21), bb: boll(cl), rs: rsi(cl), md: macd(cl), of };
     const pts = (v, f = x => x) => bars.map((b, i) => v[i] == null ? { time: b[0] } : { time: b[0], value: f(v[i]) });
     S.c.setData(bars.map(b => ({ time: b[0], open: b[1], high: b[2], low: b[3], close: b[4] })));
     S.vol.setData(hasVol ? bars.map(b => ({ time: b[0], value: b[5] || 0, color: b[4] >= b[1] ? "rgba(52,211,153,.35)" : "rgba(251,113,133,.35)" })) : []);
     S.vwap.setData(P.ind.vwap ? pts(vw) : []); S.e9.setData(P.ind.ema ? pts(cur.e9) : []); S.e21.setData(P.ind.ema ? pts(cur.e21) : []);
     S.bu.setData(P.ind.bb ? pts(cur.bb, x => x[0]) : []); S.bl.setData(P.ind.bb ? pts(cur.bb, x => x[1]) : []);
-    if (P.lower === "rsi") { S.l1.setData(pts(cur.rs)); S.l2.setData([]); S.lh.setData([]); }
+    S.bv.setData(P.ind.of ? pts(of.b) : []); S.sv.setData(P.ind.of ? pts(of.s) : []);
+    if (P.lower === "delta") { S.l1.setData([]); S.l2.setData([]); S.lh.setData(bars.map((b, i) => of.dl[i] == null ? { time: b[0] } : { time: b[0], value: of.dl[i], color: of.dl[i] >= 0 ? "rgba(52,211,153,.6)" : "rgba(248,113,113,.6)" })); }
+    else if (P.lower === "rsi") { S.l1.setData(pts(cur.rs)); S.l2.setData([]); S.lh.setData([]); }
     else { S.l1.setData(pts(cur.md.line)); S.l2.setData(pts(cur.md.sig)); S.lh.setData(bars.map((b, i) => cur.md.hist[i] == null ? { time: b[0] } : { time: b[0], value: cur.md.hist[i], color: cur.md.hist[i] >= 0 ? "rgba(52,211,153,.6)" : "rgba(251,113,133,.6)" })); }
     (S.rsiLines || []).forEach(l => { try { S.l1.removePriceLine(l); } catch (e) { } }); S.rsiLines = P.lower === "rsi" ? [70, 30].map(p => S.l1.createPriceLine({ price: p, color: "rgba(148,163,184,.35)", lineStyle: 2, lineWidth: 1, axisLabelVisible: false })) : [];
     (S.walls || []).forEach(l => { try { S.c.removePriceLine(l); } catch (e) { } }); S.walls = [];
@@ -1691,9 +1729,10 @@ window.MillyChartPage = (function () {
     if (P.ind.walls && g) [[g.call_wall, "CW", 0], [g.put_wall, "PW", 0], [g.flip, "FLIP", 2]].forEach(([p, t, st]) => { if (p != null) S.walls.push(S.c.createPriceLine({ price: p, title: t, color: C.amber, lineWidth: 1, lineStyle: st, axisLabelVisible: true, axisLabelColor: "#3a2f0b", axisLabelTextColor: C.amber })); });
     const days = new Set(one.map(b => Math.floor(b[0] / 86400))).size;
     $("cpNote").textContent = `${days} session${days === 1 ? "" : "s"} of 1m bars in the payload (today${(mk.prev || []).length ? " + prior session" : ""}); ${P.tf >= 15 ? "15m/1h history is limited to these. " : ""}${hasVol ? "" : P.sym === "SPX" ? "SPX: no volume, VWAP is SPY-derived. " : "No volume in the payload. "}${P.ind.walls ? (g ? (g.flip == null ? "Flip not available. " : "") : "Gamma not available for " + P.sym + ". ") : ""}`;
-    $("cpLowName").textContent = P.lower === "rsi" ? "RSI 14 (70 / 30 guides)" : "MACD 12, 26, 9 (line, signal, histogram)";
-    if (!S.viewed || S.lastKey !== P.sym + P.tf) { S.viewed = true; S.lastKey = P.sym + P.tf; requestAnimationFrame(defaultView); }
-    legend(null); quote(mk, one);
+    $("cpLowName").textContent = P.lower === "rsi" ? "RSI 14 (70 / 30 guides)" : P.lower === "delta" ? "Cumulative delta, " + (P.sym === "SPX" ? "SPY" : P.sym) + " shares (tick-rule estimate, resets each session)" : "MACD 12, 26, 9 (line, signal, histogram)";
+    { const pf = P.lower === "delta" ? { type: "volume" } : { type: "price", precision: 2, minMove: .01 }; S.lh.applyOptions({ priceFormat: pf }); S.l1.applyOptions({ priceFormat: pf }); S.l2.applyOptions({ priceFormat: pf }); }
+    if (!S.viewed || S.lastKey !== P.sym + P.tf) { main.priceScale("right").applyOptions({ autoScale: true }); low.priceScale("right").applyOptions({ autoScale: true }); S.viewed = true; S.lastKey = P.sym + P.tf; requestAnimationFrame(defaultView); }
+    legend(null); quote(mk, one); requestAnimationFrame(drawNodes);
   }
 
   function quote(mk, one) {
