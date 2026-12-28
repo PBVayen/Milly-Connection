@@ -1684,14 +1684,14 @@ window.MillyChartPage = (function () {
     const rowA = new Map(); let jj = -1;
     cur.bars.forEach(b => { while (jj + 1 < hist.length && hist[jj + 1][0] < b[0] + span) jj++; if (jj < 0 || b[0] - hist[jj][0] > 3600) return;
       const X = ts.timeToCoordinate(b[0]); if (X == null || X > pw + 5) return; const rows = hist[jj][1]; if (!rows.length) return; const mx = Math.max(...rows.map(r => Math.abs(r[1]))) || 1;
-      rows.filter(r => Math.abs(r[1]) >= .25 * mx).sort((a, c) => Math.abs(c[1]) - Math.abs(a[1])).slice(0, 3).forEach(([k, v]) => { if (!rowA.has(k)) rowA.set(k, [Math.max(0, X), v]); else rowA.get(k)[1] = v; }); });
+      rows.filter(r => Math.abs(r[1]) >= .25 * mx).sort((a, c) => Math.abs(c[1]) - Math.abs(a[1])).slice(0, 8).forEach(([k, v]) => { if (!rowA.has(k)) rowA.set(k, [Math.max(0, X), v]); else rowA.get(k)[1] = v; }); });
     x.setLineDash([1, 5]); x.lineWidth = 1;
     rowA.forEach(([a, v], k) => { const y = S.c.priceToCoordinate(k); if (y == null) return; x.strokeStyle = v >= 0 ? "rgba(147,197,253,.28)" : "rgba(248,113,113,.28)"; x.beginPath(); x.moveTo(a, y); x.lineTo(pw, y); x.stroke(); });
     x.setLineDash([]);
     cur.bars.forEach(b => { while (j + 1 < hist.length && hist[j + 1][0] < b[0] + span) j++; if (j < 0 || b[0] - hist[j][0] > 3600) return;
       const X = ts.timeToCoordinate(b[0]); if (X == null || X < -5 || X > pw + 5) return;
       const rows = hist[j][1]; if (!rows.length) return; const mx = Math.max(...rows.map(r => Math.abs(r[1]))) || 1;
-      const top = rows.filter(r => Math.abs(r[1]) >= .25 * mx).sort((a, c) => Math.abs(c[1]) - Math.abs(a[1])).slice(0, 3);
+      const top = rows.filter(r => Math.abs(r[1]) >= .25 * mx).sort((a, c) => Math.abs(c[1]) - Math.abs(a[1])).slice(0, 8);
       top.forEach(([k, v]) => { const y = S.c.priceToCoordinate(k); if (y == null) return; const a = Math.abs(v) / mx, neg = v < 0;
         const col = a > .7 ? "238,244,255" : neg ? "248,113,113" : "147,197,253"; x.shadowColor = `rgba(${neg ? "248,113,113" : "147,197,253"},.9)`; x.shadowBlur = a > .7 ? 8 : 0;
         x.fillStyle = `rgba(${col},${.45 + .55 * a})`; x.beginPath(); x.arc(X, y, r0 * (.8 + .45 * a), 0, 7); x.fill(); x.shadowBlur = 0; });
@@ -1731,7 +1731,7 @@ window.MillyChartPage = (function () {
         of.b.push(r && x[0] != null ? x[0] * r : null); of.s.push(r && x[1] != null ? x[1] * r : null); of.dl.push(x ? x[2] : null); });
     }
     nearK = (() => { const h = (((D || {}).gex || {})[P.sym] || {}).hist || [], lc = cl[cl.length - 1]; if (!h.length || !lc) return []; const rows = h[h.length - 1][1], mx = Math.max(...rows.map(r => Math.abs(r[1]))) || 1;
-      return rows.filter(r => Math.abs(r[1]) >= .25 * mx).sort((a, c) => Math.abs(c[1]) - Math.abs(a[1])).slice(0, 3).map(r => r[0]).filter(k => Math.abs(k - lc) <= lc * .005); })();
+      return rows.filter(r => Math.abs(r[1]) >= .25 * mx).sort((a, c) => Math.abs(c[1]) - Math.abs(a[1])).slice(0, 8).map(r => r[0]).filter(k => Math.abs(k - lc) <= lc * .005); })();
     cur = { bars, byT: new Map(bars.map(b => [b[0], b])), idx: new Map(bars.map((b, i) => [b[0], i])), hasVol, vw, e9: ema(cl, 9), e21: ema(cl, 21), bb: boll(cl), rs: rsi(cl), md: macd(cl), of };
     const pts = (v, f = x => x) => bars.map((b, i) => v[i] == null ? { time: b[0] } : { time: b[0], value: f(v[i]) });
     S.c.setData(bars.map(b => ({ time: b[0], open: b[1], high: b[2], low: b[3], close: b[4] })));
