@@ -774,6 +774,11 @@ body::before, body::after { display:none !important; }
 .chip.up { background:rgba(47,214,160,.08) !important; } .chip.down { background:rgba(246,117,140,.08) !important; }
 .cpbox.cpchart { display:grid !important; grid-template-columns:minmax(0,1fr) !important; align-items:stretch !important; gap:0 !important; padding:0 !important; box-shadow:none !important; }
 .cpnodes { position:absolute; left:0; top:0; pointer-events:none; z-index:3; }
+.greeks { padding: 8px 14px 10px; border-bottom: 1px solid rgba(255,255,255,.06); font: 12px/1.6 var(--mono, ui-monospace, monospace); }
+.greeks .gkrow { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.greeks .gkt { color: #e5e7eb; font-weight: 600; min-width: 150px; }
+.greeks .dim { color: #7b8496; }
+.greeks .gknote { font-size: 11px; margin-top: 2px; }
 </style>
 </head>
 <body>
@@ -920,6 +925,7 @@ body::before, body::after { display:none !important; }
       <div class="card tablewrap" id="alerttable"></div>
       <div class="card chartcard chartbox" id="cbox">
         <div class="charthead" id="chead"></div>
+        <div class="greeks" id="cgreeks" hidden></div>
         <div class="chartwrap"><div class="chart sm" id="cchart"></div><div class="vixbadge" id="cvix"></div><div class="ohlc" id="cohlc"></div></div>
         <div class="pane vol" id="cvol"></div><div class="pane" id="cmacd"></div><div class="pane" id="crsi"></div><div class="pane" id="cttm"></div>
       </div>
@@ -1591,7 +1597,7 @@ window.MillyChartPage = (function () {
   try { Object.assign(P, JSON.parse(localStorage.getItem("milly-chartpage") || "{}")); } catch (e) { }
   P.ind = Object.assign({ vwap: true, ema: true, bb: false, walls: true, of: true, nodes: true }, P.ind || {});
   const save = () => { try { localStorage.setItem("milly-chartpage", JSON.stringify(P)); } catch (e) { } };
-  let D = null, main = null, low = null, S = {}, cur = null, built = false;
+  let D = null, main = null, low = null, S = {}, cur = null, built = false, nearK = [];
 
   const ema = (v, n) => { const k = 2 / (n + 1), o = []; let e = null; v.forEach((x, i) => { e = e == null ? x : x * k + e * (1 - k); o.push(i >= n - 1 ? e : null); }); return o; };
   const sma = (v, n) => v.map((_, i) => i < n - 1 ? null : v.slice(i - n + 1, i + 1).reduce((a, b) => a + b, 0) / n);
@@ -1626,7 +1632,8 @@ window.MillyChartPage = (function () {
     const L = window.LightweightCharts;
     main = L.createChart($("cpMain"), opts("main")); low = L.createChart($("cpLow"), { ...opts("low"), timeScale: { ...opts().timeScale, visible: true } });
     const own = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
-    S.c = main.addCandlestickSeries({ upColor: C.up, downColor: C.down, borderUpColor: C.up, borderDownColor: C.down, wickUpColor: C.up, wickDownColor: C.down });
+    S.c = main.addCandlestickSeries({ upColor: C.up, downColor: C.down, borderUpColor: C.up, borderDownColor: C.down, wickUpColor: C.up, wickDownColor: C.down,
+      autoscaleInfoProvider: o => { const v = o(); if (!v || !v.priceRange || !P.ind.nodes || !nearK.length) return v; v.priceRange.minValue = Math.min(v.priceRange.minValue, ...nearK); v.priceRange.maxValue = Math.max(v.priceRange.maxValue, ...nearK); return v; } });
     S.vol = main.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, ...own });
     main.priceScale("vol").applyOptions({ scaleMargins: { top: .82, bottom: 0 }, visible: false });
     main.priceScale("right").applyOptions({ scaleMargins: { top: .06, bottom: .2 } });
@@ -1674,6 +1681,13 @@ window.MillyChartPage = (function () {
     const ts = main.timeScale(), pw = ts.width(), ph = H - 28, span = P.tf * 60, sp = ts.options().barSpacing || 6;
     const r0 = Math.max(1.3, Math.min(3, sp * .28)); let j = -1, last = null;
     x.save(); x.beginPath(); x.rect(0, 0, pw, ph); x.clip();
+    const rowA = new Map(); let jj = -1;
+    cur.bars.forEach(b => { while (jj + 1 < hist.length && hist[jj + 1][0] < b[0] + span) jj++; if (jj < 0 || b[0] - hist[jj][0] > 3600) return;
+      const X = ts.timeToCoordinate(b[0]); if (X == null || X > pw + 5) return; const rows = hist[jj][1]; if (!rows.length) return; const mx = Math.max(...rows.map(r => Math.abs(r[1]))) || 1;
+      rows.filter(r => Math.abs(r[1]) >= .25 * mx).sort((a, c) => Math.abs(c[1]) - Math.abs(a[1])).slice(0, 3).forEach(([k, v]) => { if (!rowA.has(k)) rowA.set(k, [Math.max(0, X), v]); else rowA.get(k)[1] = v; }); });
+    x.setLineDash([1, 5]); x.lineWidth = 1;
+    rowA.forEach(([a, v], k) => { const y = S.c.priceToCoordinate(k); if (y == null) return; x.strokeStyle = v >= 0 ? "rgba(147,197,253,.28)" : "rgba(248,113,113,.28)"; x.beginPath(); x.moveTo(a, y); x.lineTo(pw, y); x.stroke(); });
+    x.setLineDash([]);
     cur.bars.forEach(b => { while (j + 1 < hist.length && hist[j + 1][0] < b[0] + span) j++; if (j < 0 || b[0] - hist[j][0] > 3600) return;
       const X = ts.timeToCoordinate(b[0]); if (X == null || X < -5 || X > pw + 5) return;
       const rows = hist[j][1]; if (!rows.length) return; const mx = Math.max(...rows.map(r => Math.abs(r[1]))) || 1;
@@ -1716,6 +1730,8 @@ window.MillyChartPage = (function () {
       of = { b: [], s: [], dl: [] }; bars.forEach(b => { const x = om.get(b[0]), r = x ? rat(b[0]) : null;
         of.b.push(r && x[0] != null ? x[0] * r : null); of.s.push(r && x[1] != null ? x[1] * r : null); of.dl.push(x ? x[2] : null); });
     }
+    nearK = (() => { const h = (((D || {}).gex || {})[P.sym] || {}).hist || [], lc = cl[cl.length - 1]; if (!h.length || !lc) return []; const rows = h[h.length - 1][1], mx = Math.max(...rows.map(r => Math.abs(r[1]))) || 1;
+      return rows.filter(r => Math.abs(r[1]) >= .25 * mx).sort((a, c) => Math.abs(c[1]) - Math.abs(a[1])).slice(0, 3).map(r => r[0]).filter(k => Math.abs(k - lc) <= lc * .005); })();
     cur = { bars, byT: new Map(bars.map(b => [b[0], b])), idx: new Map(bars.map((b, i) => [b[0], i])), hasVol, vw, e9: ema(cl, 9), e21: ema(cl, 21), bb: boll(cl), rs: rsi(cl), md: macd(cl), of };
     const pts = (v, f = x => x) => bars.map((b, i) => v[i] == null ? { time: b[0] } : { time: b[0], value: f(v[i]) });
     S.c.setData(bars.map(b => ({ time: b[0], open: b[1], high: b[2], low: b[3], close: b[4] })));
@@ -2146,10 +2162,47 @@ window.MillyClassic = (() => {
     renderContract(d, rows.find(a => a.id === state.alertId));
   }
 
+
+  // Black-Scholes card for the selected alert. Model values: IV held fixed, no spread, so targets read a little high.
+  const BS = (() => {
+    const N = x => { const t = 1 / (1 + .2316419 * Math.abs(x)), y = .3989423 * Math.exp(-x * x / 2) * t * (.3193815 + t * (-.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - y : y; };
+    const n = x => Math.exp(-x * x / 2) / 2.5066283, r = .04;
+    function g(S, K, T, v, call) { T = Math.max(T, 1 / 525600); const sq = v * Math.sqrt(T), d1 = (Math.log(S / K) + (r + v * v / 2) * T) / sq, d2 = d1 - sq, df = Math.exp(-r * T);
+      const price = call ? S * N(d1) - K * df * N(d2) : K * df * N(-d2) - S * N(-d1);
+      return { price, delta: call ? N(d1) : N(d1) - 1, gamma: n(d1) / (S * sq), vega: S * n(d1) * Math.sqrt(T) / 100,
+        theta: (-S * n(d1) * v / (2 * Math.sqrt(T)) - (call ? r * K * df * N(d2) : -r * K * df * N(-d2))) / 525600 }; }   // theta per minute
+    function iv(P, S, K, T, call) { let lo = .01, hi = 5; if (!(P > 0)) return null; if (g(S, K, T, hi, call).price < P) return null;
+      for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; g(S, K, T, m, call).price > P ? hi = m : lo = m; } return (lo + hi) / 2; }
+    function level(P, K, T, v, call, S0) { let lo = S0 * .9, hi = S0 * 1.1; const f = S => g(S, K, T, v, call).price - P;   // underlying price that makes the option worth P
+      if (f(lo) * f(hi) > 0) return null; for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; f(m) * f(lo) > 0 ? lo = m : hi = m; } return (lo + hi) / 2; }
+    return { g, iv, level };
+  })();
+  function greeksStrip(d, a) {
+    const box = $("cgreeks"), m = /^([A-Z]+)(\d{2})(\d{2})(\d{2})([CP])(\d{8})$/.exec(a.contract || "");
+    const mk = (d.markets || {})[a.ticker] || {}, bars = mk.bars || [];
+    if (!m || !bars.length || !(a.entry > 0)) { box.hidden = true; return; }
+    const call = m[5] === "C", K = +m[6] / 1000, exp = etT(`20${m[2]}-${m[3]}-${m[4]}`, "16:00"), t0 = etT(d.day, a.time);
+    const b0 = bars.find(b => b[0] >= t0) || bars[bars.length - 1], S0 = b0[1];
+    const tNow = a.status === "open" ? bars[bars.length - 1][0] : t0, Sn = a.status === "open" ? (mk.last || bars[bars.length - 1][4]) : S0;
+    const Y = t => Math.max(0, exp - t) / (365 * 86400);
+    const v = BS.iv(a.entry, S0, K, Y(t0), call); if (!v) { box.hidden = true; return; }
+    const G = BS.g(Sn, K, Y(tNow), v, call), th15 = G.theta * 15, prem = Math.max(G.price, .01);
+    const lv = (mult, dt) => { const L = BS.level(a.entry * mult, K, Y(tNow + dt), v, call, Sn); return L == null ? '<span class="dim">out of reach</span>' : `${L.toFixed(2)} <span class="dim">(${L >= Sn ? "+" : ""}${(100 * (L / Sn - 1)).toFixed(2)}%)</span>`; };
+    const f = (x, dp) => x.toFixed(dp);
+    box.hidden = false;
+    box.innerHTML = `<div class="gkrow"><span class="gkt">Greeks <span class="dim">${a.status === "open" ? "now" : "at entry"} · ${a.ticker} ${f(Sn, 2)}</span></span>
+      <span><span class="dim">Δ</span> ${f(G.delta, 2)}</span><span><span class="dim">Γ</span> ${f(G.gamma, 3)}</span>
+      <span><span class="dim">θ/15m</span> ${f(th15, 2)} <span class="dim">(${f(100 * th15 / prem, 1)}%)</span></span><span><span class="dim">vega</span> ${f(G.vega, 2)}</span><span><span class="dim">IV</span> ${f(100 * v, 0)}%</span></div>
+      <div class="gkrow"><span class="gkt">${a.ticker} needs</span><span><span class="dim">+35%</span> ${lv(1.35, 0)}</span><span><span class="dim">+100%</span> ${lv(2, 0)}</span><span><span class="dim">−50%</span> ${lv(.5, 0)}</span>
+      <span class="dim">in 30 min: +35% at ${lv(1.35, 1800)}</span></div>
+      <div class="gknote dim">Model (Black-Scholes, IV from the entry price, held fixed). It ignores the spread, so targets read slightly optimistic.</div>`;
+  }
+
   function renderContract(d, a) {
     $("chead").innerHTML = `<span>${tfButtons()}<b>${esc(a.contract)}</b> <span class="muted">${esc(strat(a.strategy).name)} · ${esc(a.time)} ET</span></span>`
       + `<span class="mono"><span class="muted">entry</span> ${money(a.entry)} · <span class="muted">now</span> <span class="${cls(a.result_pct ?? a.pct)}">${pct(a.result_pct ?? a.pct)}</span> · <span class="muted">peak</span> ${pct(a.peak_pct)}${a.quote && a.quote.bid != null ? ` · <span class="muted">bid/ask</span> ${money(a.quote.bid)} × ${money(a.quote.ask)}` : ""}</span>`;
     hookTf($("chead"));
+    try { greeksStrip(d, a); } catch (e) { $("cgreeks").hidden = true; }
     const set = chartSet("c");
     if (!a.bars || !a.bars.length) return;
     const bars = agg(a.bars), s = candles(set.main, bars), c = bars.map(b => b[4]);
