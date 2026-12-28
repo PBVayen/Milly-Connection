@@ -747,6 +747,31 @@ details.more.card > summary { border: 0; background: none; padding: 0; font-size
 .lockbtn { margin: 8px 8px 0; justify-content: center; } .collapsed .lockbtn span { display: none; }
 .lockbtn[hidden] { display: none !important; }
 
+
+/* ---- Slayer-style theme pass (27 Dec 2026) ---- */
+:root { --bg:#000; --card:#0a0a0b; --card2:#0e0e10; --solid:#0a0a0b; --plot:#000;
+  --bd:rgba(255,255,255,.07); --bd2:rgba(255,255,255,.13); --edge:transparent;
+  --ink:#f2f2f3; --dim:#8d8d96; --faint:#5c5c64; --cyan:#cfe3ff; --blue:#9cc3ff;
+  --accent:#f2f2f3; --shadow:none; }
+body::before, body::after { display:none !important; }
+.card, .kpi { background:var(--card) !important; border:1px solid var(--bd) !important; box-shadow:none !important; border-radius:14px; }
+.card::before, .kpi::before { display:none !important; }
+.card:hover, .kpi:hover { border-color:var(--bd2) !important; }
+.side { background:#000 !important; backdrop-filter:none !important; -webkit-backdrop-filter:none !important; border-right:1px solid var(--bd) !important; }
+.side a { border-radius:8px; }
+.side a.on { background:rgba(255,255,255,.07) !important; box-shadow:none !important; color:#fff !important; }
+.side a.on .ic { color:#fff !important; }
+.logo-mark { background:#f2f2f3 !important; }
+:focus-visible { outline:1px solid rgba(255,255,255,.6) !important; }
+.seg, .seg1, .sel { background:transparent !important; border-color:var(--bd) !important; }
+.seg button.on, .seg button[aria-pressed="true"] { background:rgba(255,255,255,.09) !important; color:#fff !important; box-shadow:none !important; }
+.seg1:hover { border-color:var(--bd2) !important; }
+.prog i { background:#f2f2f3 !important; }
+.chartcard .mapbox, .cpbox, .mapbox.mid { background:#000 !important; border:1px solid var(--bd) !important; border-radius:10px; }
+#readpanel { background:var(--card) !important; border:1px solid var(--bd) !important; }
+.gbadge { color:#e6e6ea !important; border-color:var(--bd2) !important; background:rgba(255,255,255,.04) !important; }
+.info::after, .menu-pop, .dpanel, .dt th { background:#0b0b0d !important; }
+.chip.up { background:rgba(47,214,160,.08) !important; } .chip.down { background:rgba(246,117,140,.08) !important; }
 </style>
 </head>
 <body>
@@ -1353,7 +1378,7 @@ window.MillyHistory = (function () {
     if (charts[id]) { try { charts[id].c.remove(); } catch (e) { } }
     const c = LWC.createChart($(id), Object.assign({
       autoSize: true,
-      layout: { background: { type: "solid", color: "transparent" }, textColor: "#8a92a8", fontFamily: "JetBrains Mono, monospace", fontSize: 11 },
+      layout: { attributionLogo: false, background: { type: "solid", color: "transparent" }, textColor: "#8a92a8", fontFamily: "JetBrains Mono, monospace", fontSize: 11 },
       grid: { vertLines: { color: "rgba(170,178,220,.05)" }, horzLines: { color: "rgba(170,178,220,.06)" } },
       rightPriceScale: { borderColor: "rgba(170,178,220,.14)" },
       timeScale: { borderColor: "rgba(170,178,220,.14)", timeVisible: true, secondsVisible: false },
@@ -1583,7 +1608,7 @@ window.MillyChartPage = (function () {
   function vwap(bars) { const o = []; let pv = 0, vv = 0, day = null;
     bars.forEach(b => { const d = Math.floor(b[0] / 86400); if (d !== day) { pv = 0; vv = 0; day = d; } if (b[5] > 0) { pv += (b[2] + b[3] + b[4]) / 3 * b[5]; vv += b[5]; } o.push(vv ? pv / vv : null); }); return o; }
 
-  function opts(h) { return { autoSize: true, layout: { background: { type: "solid", color: "transparent" }, textColor: C.dim, fontFamily: MONO, fontSize: 12 },
+  function opts(h) { return { autoSize: true, layout: { attributionLogo: false, background: { type: "solid", color: "transparent" }, textColor: C.dim, fontFamily: MONO, fontSize: 12 },
     grid: { vertLines: { visible: false }, horzLines: { color: C.grid } }, rightPriceScale: { borderVisible: false, minimumWidth: 72, entireTextOnly: true },
     timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 3, visible: h !== "low" || true },
     crosshair: { mode: 0, vertLine: { color: "rgba(34,211,238,.5)", style: 2, labelBackgroundColor: "#0e7490" }, horzLine: { color: "rgba(34,211,238,.5)", style: 2, labelBackgroundColor: "#0e7490" } },
@@ -1708,7 +1733,7 @@ window.MillyClassic = (() => {
     if (charts[id]) return charts[id];
     const c = LWC.createChart($(id), {
       autoSize: true,
-      layout: { background: { type: "solid", color: "transparent" }, textColor: "#8a92a8", fontFamily: "JetBrains Mono, monospace", fontSize: 11 },
+      layout: { attributionLogo: false, background: { type: "solid", color: "transparent" }, textColor: "#8a92a8", fontFamily: "JetBrains Mono, monospace", fontSize: 11 },
       grid: { vertLines: { color: "rgba(170,178,220,.06)" }, horzLines: { color: "rgba(170,178,220,.06)" } },
       rightPriceScale: { borderColor: "rgba(170,178,220,.14)" },
       timeScale: { borderColor: "rgba(170,178,220,.14)", timeVisible: true, secondsVisible: false },
@@ -2612,15 +2637,15 @@ window.MillyClassic = (() => {
   function initChart() {
     chart = LWC.createChart($("map"), {
       autoSize: true,
-      layout: { background: { type: "solid", color: "transparent" }, textColor: C.dim, fontFamily: MONO, fontSize: 12 },
+      layout: { attributionLogo: false, background: { type: "solid", color: "transparent" }, textColor: C.dim, fontFamily: MONO, fontSize: 12 },
       grid: { vertLines: { visible: false }, horzLines: { color: "rgba(148,163,184,.05)" } },
       rightPriceScale: { borderColor: C.bd, scaleMargins: { top: .08, bottom: .08 }, minimumWidth: 64, entireTextOnly: true },
       timeScale: { borderColor: C.bd, timeVisible: true, secondsVisible: false, rightOffset: 2, fixLeftEdge: false, lockVisibleTimeRangeOnResize: true },
       crosshair: { mode: 0, vertLine: { color: "rgba(34,211,238,.55)", width: 1, style: 2, labelBackgroundColor: "#0e7490" }, horzLine: { color: "rgba(34,211,238,.55)", width: 1, style: 2, labelBackgroundColor: "#0e7490" } },
     });
     const own = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: mapScale() };
-    ser.bandHi = chart.addLineSeries({ color: "rgba(34,211,238,.40)", lineWidth: 1, ...own });
-    ser.bandLo = chart.addLineSeries({ color: "rgba(34,211,238,.40)", lineWidth: 1, ...own });
+    ser.bandHi = chart.addLineSeries({ color: "rgba(255,255,255,.16)", lineWidth: 1, lineStyle: 1, ...own });
+    ser.bandLo = chart.addLineSeries({ color: "rgba(255,255,255,.16)", lineWidth: 1, lineStyle: 1, ...own });
     ser.alt = chart.addLineSeries({ color: "rgba(230,233,238,.45)", lineWidth: 1, lineStyle: 2, ...own });
     const ownLine = { ...own };
     ser.main = chart.addLineSeries({ color: "#e8fbff", lineWidth: 2, ...ownLine });
@@ -2630,7 +2655,7 @@ window.MillyClassic = (() => {
     const ghost = { color: "rgba(0,0,0,0)", lineVisible: false, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, pointMarkersVisible: false };
     ser.nodeHi = chart.addLineSeries(ghost); ser.nodeLo = chart.addLineSeries(ghost);   // keep nearby gamma nodes on screen
     ser.vwap = chart.addLineSeries({ color: VIOLET, lineWidth: 1.5, ...own, lastValueVisible: true, title: "VWAP", autoscaleInfoProvider: () => null });
-    candle = chart.addCandlestickSeries({ upColor: "#34d399", downColor: "#fb7185", borderUpColor: "#34d399", borderDownColor: "#fb7185", wickUpColor: "#34d399", wickDownColor: "#fb7185",
+    candle = chart.addCandlestickSeries({ upColor: "#a9cbff", downColor: "#3b4660", borderUpColor: "#a9cbff", borderDownColor: "#56627e", wickUpColor: "#a9cbff", wickDownColor: "#56627e",
       priceLineColor: C.ink, priceLineStyle: 2, priceFormat: { type: "price", precision: 2, minMove: .01 } });
     const kick = () => requestAnimationFrame(drawOverlay);
     chart.timeScale().subscribeVisibleLogicalRangeChange(kick);
@@ -2843,7 +2868,7 @@ window.MillyClassic = (() => {
       const up = [], dn = [];
       drawState.band.forEach(b => { const X = ts.timeToCoordinate(b[0]), y1 = Y(b[2]), y0 = Y(b[1]); if (X != null && y1 != null && y0 != null) { up.push([X, y1]); dn.push([X, y0]); } });
       if (up.length > 1) { const top = Math.min(...up.map(p => p[1])), bot = Math.max(...dn.map(p => p[1])), gr = x.createLinearGradient(0, top, 0, bot);
-        gr.addColorStop(0, "rgba(34,211,238,.10)"); gr.addColorStop(.5, "rgba(34,211,238,.03)"); gr.addColorStop(1, "rgba(34,211,238,.0)");
+        gr.addColorStop(0, "rgba(255,255,255,.035)"); gr.addColorStop(1, "rgba(255,255,255,.015)");
         x.beginPath(); up.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); dn.slice().reverse().forEach(([a, b]) => x.lineTo(a, b)); x.closePath(); x.fillStyle = gr; x.fill("nonzero"); }
     }
     const or = drawState.or, bars = drawState.bars;
@@ -2989,7 +3014,7 @@ window.MillyClassic = (() => {
     if ($("nightBody")) $("nightBody").innerHTML = nm && nm.grade ? `<p class="foot">High ${f(nm.grade.high)} at ${esc(nm.grade.high_at)}, low ${f(nm.grade.low)} at ${esc(nm.grade.low_at)}, band held ${esc(nm.grade.band_held_pct)}% of the night.</p>` : (nm && nm.note ? `<p class="foot">${esc(nm.note)}</p>` : "");
   }
   const mini = {};
-  const chartOpts = () => ({ autoSize: true, layout: { background: { type: "solid", color: "transparent" }, textColor: C.dim, fontFamily: MONO, fontSize: 11 },
+  const chartOpts = () => ({ autoSize: true, layout: { attributionLogo: false, background: { type: "solid", color: "transparent" }, textColor: C.dim, fontFamily: MONO, fontSize: 11 },
     grid: { vertLines: { visible: false }, horzLines: { color: "rgba(139,139,147,.08)" } }, rightPriceScale: { borderVisible: false }, timeScale: { borderVisible: false, timeVisible: true } });
   function renderMarketsCharts(d) {
     ["SPX", "SPY", "QQQ", "IWM"].forEach(tk => { const el = $("mk-" + tk), x = (d.markets || {})[tk]; if (!el || !x || !(x.bars || []).length) return;
