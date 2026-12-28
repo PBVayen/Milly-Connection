@@ -772,6 +772,7 @@ body::before, body::after { display:none !important; }
 .gbadge { color:#e6e6ea !important; border-color:var(--bd2) !important; background:rgba(255,255,255,.04) !important; }
 .info::after, .menu-pop, .dpanel, .dt th { background:#0b0b0d !important; }
 .chip.up { background:rgba(47,214,160,.08) !important; } .chip.down { background:rgba(246,117,140,.08) !important; }
+.cpbox.cpchart { display:grid !important; grid-template-columns:minmax(0,1fr) !important; align-items:stretch !important; gap:0 !important; padding:0 !important; box-shadow:none !important; }
 </style>
 </head>
 <body>
@@ -877,7 +878,7 @@ body::before, body::after { display:none !important; }
               <button class="seg1 icon" id="cpFs" type="button" aria-label="Full screen"><svg class="ic"><use href="#i-max"/></svg></button></div></div>
           <div class="seg indseg" id="cpInd" role="group" aria-label="Indicators"></div>
           <div class="mlegend" id="cpLegend"></div>
-          <div class="cpbox"><div class="plot cpmain"><div id="cpMain" class="map"></div></div><div class="cplowname" id="cpLowName"></div><div class="plot cplow"><div id="cpLow" class="map"></div></div></div>
+          <div class="cpbox cpchart"><div class="plot cpmain"><div id="cpMain" class="map"></div></div><div class="cplowname" id="cpLowName"></div><div class="plot cplow"><div id="cpLow" class="map"></div></div></div>
           <p class="note1" id="cpNote"></p>
         </div>
         <aside class="card" id="cpQuote"></aside>
