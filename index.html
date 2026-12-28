@@ -1633,6 +1633,7 @@ window.MillyChartPage = (function () {
     S.vwap = main.addLineSeries({ color: C.violet, lineWidth: 1.5, ...own, lastValueVisible: true, title: "VWAP" });
     S.e9 = main.addLineSeries({ color: C.cyan, lineWidth: 1, ...own }); S.e21 = main.addLineSeries({ color: C.amber, lineWidth: 1, ...own });
     S.bu = main.addLineSeries({ color: "rgba(148,163,184,.45)", lineWidth: 1, lineStyle: 2, ...own }); S.bl = main.addLineSeries({ color: "rgba(148,163,184,.45)", lineWidth: 1, lineStyle: 2, ...own });
+    S.om = main.addLineSeries({ color: "#fbbf24", lineWidth: 2, ...own, lastValueVisible: true, title: "OF VWAP", autoscaleInfoProvider: () => null });
     S.bv = main.addLineSeries({ color: "rgba(52,211,153,.9)", lineWidth: 1, lineStyle: 2, ...own, autoscaleInfoProvider: () => null });
     S.sv = main.addLineSeries({ color: "rgba(248,113,113,.9)", lineWidth: 1, lineStyle: 2, ...own, autoscaleInfoProvider: () => null });
     main.timeScale().subscribeVisibleLogicalRangeChange(() => drawNodes());
@@ -1662,7 +1663,7 @@ window.MillyChartPage = (function () {
       (cur.hasVol ? it("Vol", Number(b[5] || 0).toLocaleString("en-US")) : "") +
       (P.ind.vwap && cur.vw[i] != null ? `<span class="lg" style="color:${C.violet}">VWAP <b style="color:${C.violet}">${fmt(cur.vw[i])}</b></span>` : "") +
       (P.ind.ema && cur.e9[i] != null ? `<span class="lg" style="color:${C.cyan}">EMA9 <b style="color:${C.cyan}">${fmt(cur.e9[i])}</b></span><span class="lg" style="color:${C.amber}">EMA21 <b style="color:${C.amber}">${fmt(cur.e21[i])}</b></span>` : "") +
-      (P.ind.of && cur.of.b[i] != null ? `<span class="lg" style="color:#34d399">Buy VWAP <b style="color:#34d399">${fmt(cur.of.b[i])}</b></span><span class="lg" style="color:#f87171">Sell VWAP <b style="color:#f87171">${fmt(cur.of.s[i])}</b></span>` : "") +
+      (P.ind.of && cur.of.b[i] != null ? `<span class="lg" style="color:#fbbf24">OF VWAP <b style="color:#fbbf24">${cur.vw[i] != null ? fmt(cur.vw[i]) : "n/a"}</b></span><span class="lg" style="color:#34d399">Buy VWAP <b style="color:#34d399">${fmt(cur.of.b[i])}</b></span><span class="lg" style="color:#f87171">Sell VWAP <b style="color:#f87171">${fmt(cur.of.s[i])}</b></span>` : "") +
       (P.lower === "delta" && cur.of.dl[i] != null ? it("Δ", (cur.of.dl[i] / 1e6).toFixed(2) + "M") : "") +
       (P.lower === "rsi" && cur.rs[i] != null ? it("RSI", fmt(cur.rs[i], 1)) : "") + (P.lower === "macd" && cur.md.line[i] != null ? it("MACD", fmt(cur.md.line[i])) : "");
   }
@@ -1708,9 +1709,11 @@ window.MillyChartPage = (function () {
     let vw = vwap(bars), of = ofv(bars);
     if (P.sym === "SPX") {
       const spy = agg(((D.markets || {}).SPY || {}).prev ? D.markets.SPY.prev.concat(D.markets.SPY.bars || []) : ((D.markets || {}).SPY || {}).bars || [], P.tf), sv = vwap(spy), sm = new Map(spy.map((b, i) => [b[0], [sv[i], b[4]]]));
-      vw = bars.map(b => { const x = sm.get(b[0]); return x && x[0] != null && x[1] ? x[0] * b[4] / x[1] : null; });
+      const rd = new Map(); bars.forEach(b => { const x = sm.get(b[0]); if (x && x[1]) { const d = Math.floor(b[0] / 86400); if (!rd.has(d)) rd.set(d, []); rd.get(d).push(b[4] / x[1]); } });
+      rd.forEach((v, d) => { v.sort((a, c) => a - c); rd.set(d, v[v.length >> 1]); }); const rat = t => rd.get(Math.floor(t / 86400)) || null;   // one SPX/SPY ratio per session (median), like the preview
+      vw = bars.map(b => { const x = sm.get(b[0]), r = rat(b[0]); return x && x[0] != null && r ? x[0] * r : null; });
       const so = ofv(spy), om = new Map(spy.map((b, i) => [b[0], [so.b[i], so.s[i], so.dl[i], b[4]]]));
-      of = { b: [], s: [], dl: [] }; bars.forEach(b => { const x = om.get(b[0]), r = x && x[3] ? b[4] / x[3] : null;
+      of = { b: [], s: [], dl: [] }; bars.forEach(b => { const x = om.get(b[0]), r = x ? rat(b[0]) : null;
         of.b.push(r && x[0] != null ? x[0] * r : null); of.s.push(r && x[1] != null ? x[1] * r : null); of.dl.push(x ? x[2] : null); });
     }
     cur = { bars, byT: new Map(bars.map(b => [b[0], b])), idx: new Map(bars.map((b, i) => [b[0], i])), hasVol, vw, e9: ema(cl, 9), e21: ema(cl, 21), bb: boll(cl), rs: rsi(cl), md: macd(cl), of };
@@ -1719,7 +1722,7 @@ window.MillyChartPage = (function () {
     S.vol.setData(hasVol ? bars.map(b => ({ time: b[0], value: b[5] || 0, color: b[4] >= b[1] ? "rgba(52,211,153,.35)" : "rgba(251,113,133,.35)" })) : []);
     S.vwap.setData(P.ind.vwap ? pts(vw) : []); S.e9.setData(P.ind.ema ? pts(cur.e9) : []); S.e21.setData(P.ind.ema ? pts(cur.e21) : []);
     S.bu.setData(P.ind.bb ? pts(cur.bb, x => x[0]) : []); S.bl.setData(P.ind.bb ? pts(cur.bb, x => x[1]) : []);
-    S.bv.setData(P.ind.of ? pts(of.b) : []); S.sv.setData(P.ind.of ? pts(of.s) : []);
+    S.om.setData(P.ind.of ? pts(vw) : []); S.bv.setData(P.ind.of ? pts(of.b) : []); S.sv.setData(P.ind.of ? pts(of.s) : []);
     if (P.lower === "delta") { S.l1.setData([]); S.l2.setData([]); S.lh.setData(bars.map((b, i) => of.dl[i] == null ? { time: b[0] } : { time: b[0], value: of.dl[i], color: of.dl[i] >= 0 ? "rgba(52,211,153,.6)" : "rgba(248,113,113,.6)" })); }
     else if (P.lower === "rsi") { S.l1.setData(pts(cur.rs)); S.l2.setData([]); S.lh.setData([]); }
     else { S.l1.setData(pts(cur.md.line)); S.l2.setData(pts(cur.md.sig)); S.lh.setData(bars.map((b, i) => cur.md.hist[i] == null ? { time: b[0] } : { time: b[0], value: cur.md.hist[i], color: cur.md.hist[i] >= 0 ? "rgba(52,211,153,.6)" : "rgba(251,113,133,.6)" })); }
