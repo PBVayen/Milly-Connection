@@ -2583,11 +2583,11 @@ window.MillyClassic = (() => {
   const VIOLET = "#a78bfa";
 
   const S = { data: null, asOf: null, follow: true, tf: 5, journal: [], view: "desk", read: null, open: new Set(),
-    layers: { redraw: true, dots: true, band: true, walls: true, vwap: true, mtf: true, path: false, levels: false, or: false, gamma: false, r935: false, mirror: false, gap: false, nodes: true }, fitMap: false, dmMode: "m5" };
+    layers: { redraw: true, dots: true, band: true, walls: true, vwap: true, mtf: true, path: false, levels: false, or: false, gamma: false, r935: false, mirror: false, gap: false, nodes: true, delta: true }, fitMap: false, dmMode: "m5" };
   try { const m = localStorage.getItem("milly-dmmode2"); if (["m5", "m15", "m10", "m60", "base"].includes(m)) S.dmMode = m; } catch (e) { }
   try { Object.assign(S.layers, JSON.parse(localStorage.getItem("milly-v3-layers") || "{}")); } catch (e) { }
   const LAYERS = [["redraw", "Map line", "#ffffff"], ["band", "Range band", C.blue], ["walls", "Walls and flip", C.amber], ["vwap", "VWAP", VIOLET],
-    ["dots", "Turn times and prices", "#a5f3fc"], ["path", "08:00 path after redraw", "#9a9aa2"], ["levels", "ON / PD levels", C.dim], ["or", "Opening range", C.dim], ["gamma", "0DTE gamma strip", C.amber], ["r935", "09:35 redraw", "#ffa94d"], ["mirror", "Mirror day", "#f6758c"], ["gap", "Gap fill", C.amber], ["mtf", "S/R levels (1h to monthly)", "#7dd3fc"], ["nodes", "Gamma nodes", "#93c5fd"]];
+    ["dots", "Turn times and prices", "#a5f3fc"], ["path", "08:00 path after redraw", "#9a9aa2"], ["levels", "ON / PD levels", C.dim], ["or", "Opening range", C.dim], ["gamma", "0DTE gamma strip", C.amber], ["r935", "09:35 redraw", "#ffa94d"], ["mirror", "Mirror day", "#f6758c"], ["gap", "Gap fill", C.amber], ["mtf", "S/R levels (1h to monthly)", "#7dd3fc"], ["delta", "Delta strip (SPY volume)", "#34d399"], ["nodes", "Gamma nodes", "#93c5fd"]];
 
   function etNow() {
     const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
@@ -2714,6 +2714,8 @@ window.MillyClassic = (() => {
     const ghost = { color: "rgba(0,0,0,0)", lineVisible: false, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, pointMarkersVisible: false };
     ser.nodeHi = chart.addLineSeries(ghost); ser.nodeLo = chart.addLineSeries(ghost);   // keep nearby gamma nodes on screen
     ser.vwap = chart.addLineSeries({ color: VIOLET, lineWidth: 1.5, ...own, lastValueVisible: true, title: "VWAP", autoscaleInfoProvider: () => null });
+    ser.delta = chart.addHistogramSeries({ priceScaleId: "delta", priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false });
+    chart.priceScale("delta").applyOptions({ scaleMargins: { top: .84, bottom: 0 }, visible: false });
     candle = chart.addCandlestickSeries({ upColor: "#a9cbff", downColor: "#3b4660", borderUpColor: "#a9cbff", borderDownColor: "#56627e", wickUpColor: "#a9cbff", wickDownColor: "#56627e",
       priceLineColor: C.ink, priceLineStyle: 2, priceFormat: { type: "price", precision: 2, minMove: .01 } });
     const kick = () => requestAnimationFrame(drawOverlay);
@@ -2801,6 +2803,13 @@ window.MillyClassic = (() => {
     const spy = ((d.markets || {}).SPY || {}).bars || [];
     const vw = R.vwapSeries(spy.filter(b => b[0] < asOf), bars).filter(v => v.spx != null);
     line(ser.vwap, vw.map(v => ({ time: v.t, value: v.spx })), L.vwap);
+    {                                                          // delta strip: cumulative buy-minus-sell SPY volume (tick rule on 1m closes), resets each session
+      const dd = []; if (L.delta) { const day0 = bars.length ? Math.floor(bars[bars.length - 1][0] / 86400) : null; let cd = 0, side = 1, pc = null; const byT = new Map();
+        spy.filter(b => b[0] < asOf && Math.floor(b[0] / 86400) === day0).forEach(b => { if (pc != null && b[4] !== pc) side = b[4] > pc ? 1 : -1; pc = b[4]; cd += side * (b[5] || 0); byT.set(Math.floor(b[0] / (S.tf * 60)) * S.tf * 60, cd); });
+        tfBars.forEach(b => { const v = byT.get(b[0]); if (v != null) dd.push({ time: b[0], value: v, color: v >= 0 ? "rgba(52,211,153,.32)" : "rgba(248,113,113,.32)" }); }); }
+      ser.delta.setData(dd); drawState && (drawState.delta = dd.length ? dd[dd.length - 1].value : null);
+      candle.priceScale().applyOptions({ scaleMargins: { top: .08, bottom: dd.length ? .2 : .08 } });
+    }
     (ser.plines || []).forEach(pl => { try { candle.removePriceLine(pl); } catch (e) { } });
     ser.plines = [];
     const lv = allLevels(d, r).filter(l => L[l.k] && l.k !== "vwap");
