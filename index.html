@@ -3228,7 +3228,7 @@ window.MillyClassic = (() => {
     const d = S.data;
     const fresh = R.replay(d), have = new Set(S.journal.map(e => e.t));
     if (S.journal.length && fresh.length && Math.floor(fresh[0].t / 86400) !== Math.floor(S.journal[0].t / 86400)) S.journal = [];
-    fresh.forEach(e => { if (!have.has(e.t)) S.journal.push(e); else { const o = S.journal.find(x => x.t === e.t); OUT_H.forEach(h => { if (o.outcomes[h] == null && e.outcomes[h] != null) o.outcomes = { ...o.outcomes, [h]: e.outcomes[h] }; }); } });
+    fresh.forEach(e => { if (!have.has(e.t)) S.journal.push(e); else { const i = S.journal.findIndex(x => x.t === e.t), o = S.journal[i]; let out = o.outcomes, ch = false; OUT_H.forEach(h => { if (out[h] == null && e.outcomes[h] != null) { out = { ...out, [h]: e.outcomes[h] }; ch = true; } }); if (ch) S.journal[i] = { ...o, outcomes: out }; } });   /* entries are frozen: replace, never mutate */
     renderDesk(); renderSecondary(d);
     window.MillyClassic.render(d); if (S.view === "chart") window.MillyChartPage.render(d);
     if (S.view === "gamma") window.MillyHistory.renderGamma(d); if (S.view === "results") window.MillyHistory.renderResults(d);
