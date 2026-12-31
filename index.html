@@ -1215,7 +1215,7 @@ window.MillyData = (function () {
   async function fetchBox() {
     const get = url => fetch(url, { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status));
     const urls = [];
-    if (CFG.dataUrl.includes("{stamp}") && !lastClosed) [0, 1, 2].forEach(b => urls.push(stampUrl(CFG.dataUrl, b)));
+    if (CFG.dataUrl.includes("{stamp}") && !lastClosed) [1, 2, 3, 4, 5].forEach(b => urls.push(stampUrl(CFG.dataUrl, b)))   /* skip the current minute: not pushed yet, and its 404 gets cached */;
     else if (!CFG.dataUrl.includes("{stamp}")) urls.push(stampUrl(CFG.dataUrl, 0));
     if (CFG.fallbackUrl) urls.push(CFG.fallbackUrl + "?t=" + Date.now());
     const tries = urls.map(get);
